@@ -42,7 +42,7 @@ This is not a subscription CRUD app. The domain surface covers:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│                    FirstClub Modular Monolith                       │
+│           Payment and Ledger Engine Modular Monolith                │
 │                                                                     │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌────────────────────┐ │
 │  │ merchant │  │ customer │  │ catalog  │  │   subscription     │ │
