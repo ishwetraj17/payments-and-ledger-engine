@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mvn test *)",
+      "Bash(xargs cat)",
+      "Bash(./mvnw -pl . test -Dtest=\"DunningServiceTest\" -q)",
+      "Bash(./mvnw test *)",
+      "Bash(grep -v \"Failures: 0, Errors: 0, Skipped: 0$\")"
+    ]
+  }
+}
