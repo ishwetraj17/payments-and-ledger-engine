@@ -1,0 +1,329 @@
+groups:
+  - name: firstclub.payments.slo
+    interval: 30s
+    rules:
+
+      # ── P0: Payment availability SLO ─────────────────────────────────────────
+      - alert: PaymentConfirmErrorRateHigh
+        expr: |
+          rate(http_server_requests_seconds_count{
+            job="firstclub",
+            uri=~".*/payments/.*/confirm",
+            status=~"5.."
+          }[5m])
+          /
+          rate(http_server_requests_seconds_count{
+            job="firstclub",
+            uri=~".*/payments/.*/confirm"
+          }[5m]) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+          team: payments
+        annotations:
+          summary: "Payment confirm error rate above 5% SLO"
+          description: "{{ $value | humanizePercentage }} of payment confirm requests are failing (threshold: 5%)"
+
+      - alert: PaymentConfirmP99LatencyHigh
+        expr: |
+          histogram_quantile(0.99,
+            rate(http_server_requests_seconds_bucket{
+              job="firstclub",
+              uri=~".*/payments/.*/confirm"
+            }[5m])
+          ) > 3
+        for: 5m
+        labels:
+          severity: warning
+          team: payments
+        annotations:
+          summary: "Payment confirm P99 latency exceeds 3s SLO"
+          description: "P99 latency is {{ $value | humanizeDuration }} (threshold: 3s)"
+
+  - name: firstclub.gateway.circuit_breakers
+    interval: 15s
+    rules:
+
+      - alert: GatewayCircuitBreakerOpen
+        expr: |
+          sum by (gateway) (
+            increase(dunning_gateway_cb_calls_total{to_state="OPEN"}[5m])
+          ) > 0
+        for: 0m
+        labels:
+          severity: critical
+          team: dunning
+        annotations:
+          summary: "Gateway circuit breaker OPEN for {{ $labels.gateway }}"
+          description: "The circuit breaker for gateway {{ $labels.gateway }} has opened — dunning is halted for this gateway"
+
+      - alert: GatewayTimeoutRateHigh
+        expr: |
+          rate(gateway_simulation_outcomes_total{outcome="TIMEOUT"}[5m])
+          /
+          (
+            rate(gateway_simulation_outcomes_total{outcome="SUCCEEDED"}[5m]) +
+            rate(gateway_simulation_outcomes_total{outcome="FAILED"}[5m]) +
+            rate(gateway_simulation_outcomes_total{outcome="TIMEOUT"}[5m])
+          ) > 0.15
+        for: 3m
+        labels:
+          severity: warning
+          team: payments
+        annotations:
+          summary: "Gateway timeout rate exceeds 15%"
+          description: "{{ $value | humanizePercentage }} of gateway calls are timing out"
+
+  - name: firstclub.outbox.durability
+    interval: 30s
+    rules:
+
+      - alert: OutboxBacklogCriticallyOld
+        expr: |
+          outbox_backlog_age_seconds > 900
+        for: 0m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Outbox backlog critically old (>15 min)"
+          description: "Oldest unprocessed outbox event is {{ $value | humanizeDuration }} old — outbox poller may be stuck"
+
+      - alert: OutboxDLQGrowing
+        expr: |
+          increase(outbox_dlq_entries_total[15m]) > 10
+        for: 0m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Outbox DLQ growing rapidly"
+          description: "{{ $value }} events moved to DLQ in the last 15 minutes"
+
+  - name: firstclub.webhook.integrity
+    interval: 30s
+    rules:
+
+      - alert: WebhookSignatureFailureRateHigh
+        expr: |
+          rate(webhook_validation_total{result="invalid_sig"}[5m])
+          /
+          rate(webhook_validation_total[5m]) > 0.10
+        for: 2m
+        labels:
+          severity: critical
+          team: security
+        annotations:
+          summary: "High rate of webhook signature validation failures"
+          description: "{{ $value | humanizePercentage }} of webhooks have invalid signatures — possible replay attack or misconfigured secret"
+
+      - alert: WebhookReplayAttackDetected
+        expr: |
+          rate(webhook_validation_total{result="stale"}[5m]) > 5
+        for: 1m
+        labels:
+          severity: warning
+          team: security
+        annotations:
+          summary: "Webhook replay attack detected"
+          description: "{{ $value }} stale webhook requests per second (freshness window exceeded)"
+
+  - name: firstclub.infrastructure
+    interval: 30s
+    rules:
+
+      - alert: DatabasePoolSaturation
+        expr: |
+          hikaricp_connections_active / hikaricp_connections_max > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "HikariCP connection pool >85% saturated for {{ $labels.pool }}"
+          description: "Pool {{ $labels.pool }} is at {{ $value | humanizePercentage }} capacity"
+
+      - alert: HighGCPauseRate
+        expr: |
+          rate(jvm_gc_pause_seconds_sum[5m]) > 0.2
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "High GC pause rate"
+          description: "GC consuming {{ $value | humanizeDuration }} per second"
+
+      - alert: UnknownPaymentOutcomesAccumulating
+        expr: |
+          rate(payment_unknown_recovery_resolved_total[10m]) == 0
+          and
+          sum(payment_unknown_recovery_attempt_error_total) > 0
+        for: 10m
+        labels:
+          severity: warning
+          team: payments
+        annotations:
+          summary: "UNKNOWN payment outcomes not being resolved"
+          description: "Reconciliation scheduler may be stuck — UNKNOWN attempts are accumulating"
+
+  - name: firstclub.risk
+    interval: 60s
+    rules:
+
+      - alert: RiskBlockRateSpike
+        expr: |
+          rate(risk_decisions_total{action="BLOCK"}[5m])
+          /
+          rate(risk_decisions_total[5m]) > 0.30
+        for: 5m
+        labels:
+          severity: warning
+          team: risk
+        annotations:
+          summary: "Risk block rate spike (>30%)"
+          description: "{{ $value | humanizePercentage }} of risk decisions are BLOCK — possible fraud wave or model misconfiguration"
+
+  - name: firstclub.chaos
+    interval: 30s
+    rules:
+
+      - alert: ChaosInjectionActive
+        expr: |
+          sum(increase(failure_injection_activations_total[1m])) > 0
+        for: 0m
+        labels:
+          severity: info
+          team: platform
+        annotations:
+          summary: "Chaos failure injection is active"
+          description: "Failure injection is currently firing — this is expected during chaos tests"
+
+  # ── Webhook DLQ ─────────────────────────────────────────────────────────────
+  - name: firstclub.webhook.dlq
+    interval: 60s
+    rules:
+
+      - alert: WebhookDlqDepthHigh
+        expr: |
+          webhook_dlq_depth > 50
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Webhook DLQ depth above threshold"
+          description: "{{ $value }} entries in the webhook DLQ — operator review required"
+
+      - alert: WebhookDlqPoisonedEntriesPresent
+        expr: |
+          increase(webhook.dlq.poisoned.total[15m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Webhook DLQ entries POISONED (exceeded max replays)"
+          description: "{{ $value }} entries have been poisoned in the last 15 minutes — manual intervention required"
+
+  # ── Outbox stuck events ──────────────────────────────────────────────────────
+  - name: firstclub.outbox.stuck
+    interval: 60s
+    rules:
+
+      - alert: OutboxStuckEventsPresent
+        expr: |
+          outbox.stuck.count > 0
+        for: 2m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Outbox has stuck NEW events"
+          description: "{{ $value }} outbox events have been stuck for >15 minutes"
+
+      - alert: OutboxOldestEventAgeCritical
+        expr: |
+          outbox.stuck.age.seconds > 600
+        for: 0m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Oldest outbox event is over 10 minutes old"
+          description: "Oldest NEW outbox event is {{ $value | humanizeDuration }} old — outbox poller may be down"
+
+  # ── Dunning ──────────────────────────────────────────────────────────────────
+  - name: firstclub.dunning
+    interval: 60s
+    rules:
+
+      - alert: DunningRetryBacklogLarge
+        expr: |
+          sum(dunning_due_invoices_total) > 200
+        for: 10m
+        labels:
+          severity: warning
+          team: dunning
+        annotations:
+          summary: "Dunning retry backlog is large"
+          description: "{{ $value }} invoices in dunning queue — check dunning scheduler and gateway health"
+
+  # ── Reconciliation drift ─────────────────────────────────────────────────────
+  - name: firstclub.reconciliation
+    interval: 120s
+    rules:
+
+      - alert: ReconciliationDriftDetected
+        expr: |
+          recon_mismatch_total > 0
+        for: 5m
+        labels:
+          severity: critical
+          team: payments
+        annotations:
+          summary: "Reconciliation drift detected"
+          description: "{{ $value }} reconciliation mismatches pending resolution"
+
+      - alert: ReconciliationRunStale
+        expr: |
+          (time() - recon_last_run_timestamp) > 7200
+        for: 0m
+        labels:
+          severity: warning
+          team: payments
+        annotations:
+          summary: "Reconciliation has not run in over 2 hours"
+          description: "Last reconciliation run was {{ $value | humanizeDuration }} ago"
+
+  # ── Secrets rotation ─────────────────────────────────────────────────────────
+  - name: firstclub.secrets
+    interval: 3600s
+    rules:
+
+      - alert: CredentialHasNoActiveVersion
+        expr: |
+          secrets_credential_active_missing > 0
+        for: 0m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "A credential has no active version"
+          description: "One or more credentials lack an ACTIVE version — rotation may have failed mid-flight"
+
+  # ── Audit chain integrity ────────────────────────────────────────────────────
+  - name: firstclub.audit.integrity
+    interval: 300s
+    rules:
+
+      - alert: AuditChainIntegrityFailure
+        expr: |
+          increase(audit_chain_integrity_failures_total[10m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          team: security
+        annotations:
+          summary: "Audit trail hash chain integrity failure"
+          description: "{{ $value }} audit entries have failed hash-chain verification — possible data tampering"

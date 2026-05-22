@@ -1,0 +1,103 @@
+version: '3.9'
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# FirstClub Observability Stack
+#
+# Components:
+#   - Grafana Tempo  : Distributed tracing backend (OTLP-compatible)
+#   - Prometheus     : Metrics scraping and storage
+#   - Grafana        : Unified dashboards (metrics + traces)
+#
+# Quick start:
+#   docker-compose -f docker-compose.yml -f docker-compose.observability.yml up -d
+#
+# Access:
+#   Grafana      → http://localhost:3000  (admin/admin)
+#   Prometheus   → http://localhost:9090
+#   Tempo        → http://localhost:3200  (API)
+#   App traces   → http://localhost:4318/v1/traces  (OTLP HTTP)
+#
+# Application config:
+#   management.otlp.tracing.endpoint=http://localhost:4318/v1/traces
+#   management.tracing.sampling.probability=1.0
+# ═══════════════════════════════════════════════════════════════════════════════
+
+services:
+
+  # ── Grafana Tempo — Distributed trace storage ────────────────────────────────
+  tempo:
+    image: grafana/tempo:2.4.1
+    container_name: firstclub-tempo
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo_data:/var/tempo
+    ports:
+      - "3200:3200"   # Tempo HTTP API
+      - "4317:4317"   # OTLP gRPC receiver
+      - "4318:4318"   # OTLP HTTP receiver (Spring Boot default)
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3200/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ── Prometheus — Metrics collection ──────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: firstclub-prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Grafana — Dashboards ──────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.3.3
+    container_name: firstclub-grafana
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Viewer"
+      GF_AUTH_DISABLE_LOGIN_FORM: "false"
+      GF_SECURITY_ADMIN_USER: "admin"
+      GF_SECURITY_ADMIN_PASSWORD: "admin"
+      GF_FEATURE_TOGGLES_ENABLE: "traceqlEditor"
+    volumes:
+      - ./observability/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./observability/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./src/main/resources/grafana:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      tempo:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  tempo_data:
+  prometheus_data:
+  grafana_data:

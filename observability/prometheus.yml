@@ -1,0 +1,37 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: firstclub-local
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # Scrape FirstClub application metrics from Spring Boot Actuator
+  - job_name: firstclub
+    scrape_interval: 10s
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - host.docker.internal:8080
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+        replacement: firstclub-app
+
+  # Scrape Prometheus self-metrics
+  - job_name: prometheus
+    static_configs:
+      - targets: [localhost:9090]
+
+  # Scrape Tempo metrics
+  - job_name: tempo
+    static_configs:
+      - targets: [tempo:3200]
+    metrics_path: /metrics
+
+# Remote write target for Tempo metrics generator
+remote_write:
+  - url: http://tempo:9090/api/v1/write
+    send_exemplars: true
