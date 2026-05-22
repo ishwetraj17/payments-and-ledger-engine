@@ -128,6 +128,16 @@ public class OutboxEvent {
     @Column(name = "lease_expires_at")
     private LocalDateTime leaseExpiresAt;
 
+    // ── V88 payload integrity ──────────────────────────────────────────────────
+
+    /**
+     * Hex-encoded SHA-256 digest of the {@link #payload} string at publish time.
+     * Computed by {@link com.firstclub.outbox.service.OutboxIntegrityService} and
+     * verified before handler dispatch.  Null for rows created before V88.
+     */
+    @Column(name = "payload_checksum", length = 64)
+    private String payloadChecksum;
+
     // -------------------------------------------------------------------------
     // Status enum
     // -------------------------------------------------------------------------

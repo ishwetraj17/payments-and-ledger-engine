@@ -2,6 +2,8 @@ package com.firstclub.outbox.lease;
 
 import com.firstclub.outbox.entity.OutboxEvent.OutboxEventStatus;
 import com.firstclub.outbox.repository.OutboxEventRepository;
+import com.firstclub.platform.datasource.WorkloadBound;
+import com.firstclub.platform.datasource.WorkloadType;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -56,6 +58,7 @@ public class OutboxLeaseHeartbeat {
      */
     @Scheduled(fixedRate = 60_000, initialDelay = 30_000)
     @Transactional
+    @WorkloadBound(WorkloadType.OUTBOX)
     public void heartbeat() {
         LocalDateTime newExpiry = LocalDateTime.now().plusMinutes(LEASE_DURATION_MINUTES);
         int extended = repository.extendLeases(OutboxEventStatus.PROCESSING, NODE_ID, newExpiry);

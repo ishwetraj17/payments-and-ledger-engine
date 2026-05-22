@@ -12,11 +12,15 @@ import com.firstclub.outbox.ordering.OutboxPrioritySelector;
 import com.firstclub.outbox.repository.OutboxEventRepository;
 import com.firstclub.payments.entity.DeadLetterMessage;
 import com.firstclub.payments.repository.DeadLetterMessageRepository;
+import com.firstclub.platform.chaos.FailureInjectionService;
+import com.firstclub.platform.chaos.FailureScenario;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,6 +70,12 @@ public class OutboxService {
     private final MeterRegistry              meterRegistry;
     private final OutboxPrioritySelector     prioritySelector;
     private final OutboxLeaseRecoveryService leaseRecoveryService;
+    private final OutboxIntegrityService     integrityService;
+
+    /** Optional chaos injection — null in prod (bean is @Profile("!prod")). */
+    @Nullable
+    @Autowired(required = false)
+    private FailureInjectionService failureInjectionService;
 
     private Counter outboxFailedCounter;
 
@@ -102,6 +112,7 @@ public class OutboxService {
                 .status(OutboxEventStatus.NEW)
                 .attempts(0)
                 .nextAttemptAt(LocalDateTime.now())
+                .payloadChecksum(integrityService.computeChecksum(json))
                 .build());
 
         log.debug("Outbox event published: type={}", eventType);
@@ -178,6 +189,17 @@ public class OutboxService {
         }
 
         try {
+            // Payload integrity check — catches in-flight row corruption
+            if (!integrityService.verify(event)) {
+                throw new IllegalStateException(
+                        "Payload checksum mismatch for outbox event " + eventId
+                        + " — possible data corruption, aborting dispatch");
+            }
+            // Chaos injection: simulate a transient handler failure if configured
+            if (failureInjectionService != null
+                    && failureInjectionService.shouldInject(FailureScenario.OUTBOX_HANDLER_FAILURE)) {
+                throw new RuntimeException("[CHAOS] Simulated outbox handler failure for event " + eventId);
+            }
             handlerOpt.get().handle(event);
             event.setStatus(OutboxEventStatus.DONE);
             event.setLastError(null);
@@ -283,17 +305,4 @@ public class OutboxService {
         return "UNKNOWN";
     }
 
-    /**
-     * Stable processing-owner string: {@code hostname:pid}.
-     * If hostname resolution fails, falls back to {@code "unknown:pid"}.
-     */
-    private static String processingOwner() {
-        String host;
-        try {
-            host = java.net.InetAddress.getLocalHost().getHostName();
-        } catch (java.net.UnknownHostException e) {
-            host = "unknown";
-        }
-        return host + ":" + ProcessHandle.current().pid();
-    }
 }

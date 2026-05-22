@@ -106,4 +106,70 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
     @Query("SELECT MAX(e.aggregateSequence) FROM OutboxEvent e WHERE e.aggregateType = :aggregateType AND e.aggregateId = :aggregateId")
     Optional<Long> findMaxAggregateSequence(@Param("aggregateType") String aggregateType,
                                             @Param("aggregateId") String aggregateId);
+
+    // ── Phase 4: retention keyset cursor ──────────────────────────────────────
+
+    /**
+     * Returns IDs of DONE/FAILED events created before {@code cutoff} with
+     * {@code id > afterId}, ordered by id ASC. Used by the retention keyset
+     * cursor to identify rows to delete without holding a long transaction.
+     */
+    @Query(value = """
+            SELECT id FROM outbox_events
+            WHERE status IN ('DONE', 'FAILED')
+              AND created_at < :cutoff
+              AND id > :afterId
+            ORDER BY id ASC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<Long> findDoneOrFailedIdsOlderThan(@Param("cutoff")  LocalDateTime cutoff,
+                                            @Param("afterId") long afterId,
+                                            @Param("limit")   int limit);
+
+    /** Bulk-deletes outbox events by their primary key IDs. */
+    @Modifying
+    @Query("DELETE FROM OutboxEvent e WHERE e.id IN :ids")
+    int deleteByIdIn(@Param("ids") List<Long> ids);
+
+    // ── Phase 3: shard-aware polling ──────────────────────────────────────────
+
+    /**
+     * Fetches the next batch of NEW fresh events for a specific aggregate type.
+     * Used by sharded pollers to prevent high-volume aggregate types from starving
+     * low-volume ones within the same batch window.
+     *
+     * <p>{@code FOR UPDATE SKIP LOCKED} ensures pod-level safe concurrency.
+     */
+    @Query(value = """
+            SELECT * FROM outbox_events
+            WHERE status = 'NEW'
+              AND attempts = 0
+              AND next_attempt_at <= :now
+              AND aggregate_type = :aggregateType
+            ORDER BY created_at ASC
+            LIMIT :limit
+            FOR UPDATE SKIP LOCKED
+            """, nativeQuery = true)
+    List<OutboxEvent> findAndLockFreshEventsByAggregateType(
+            @Param("now") LocalDateTime now,
+            @Param("aggregateType") String aggregateType,
+            @Param("limit") int limit);
+
+    /**
+     * Returns the distinct aggregate_type values present in the NEW queue.
+     * Used by the shard router to discover active shards.
+     */
+    @Query("SELECT DISTINCT e.aggregateType FROM OutboxEvent e WHERE e.status = 'NEW' AND e.aggregateType IS NOT NULL")
+    List<String> findDistinctAggregateTypesInNewQueue();
+
+    // ── V88: stuck-event detection ────────────────────────────────────────────
+
+    /**
+     * Counts events in the given status that were created before {@code threshold}.
+     * Used by {@link com.firstclub.outbox.scheduler.OutboxStuckEventDetector} to
+     * identify events that have not been processed within the expected window.
+     */
+    @Query("SELECT COUNT(e) FROM OutboxEvent e WHERE e.status = :status AND e.createdAt < :threshold")
+    long countStuckEvents(@Param("status") OutboxEventStatus status,
+                          @Param("threshold") LocalDateTime threshold);
 }

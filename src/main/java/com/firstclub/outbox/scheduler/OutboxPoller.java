@@ -1,6 +1,11 @@
 package com.firstclub.outbox.scheduler;
 
 import com.firstclub.outbox.service.OutboxService;
+import com.firstclub.outbox.throughput.AdaptiveOutboxBatchSizer;
+import com.firstclub.outbox.throughput.OutboxThroughputMetrics;
+import com.firstclub.platform.datasource.WorkloadContext;
+import com.firstclub.platform.datasource.WorkloadType;
+import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -19,37 +24,55 @@ import java.util.List;
  *       that a single handler failure never affects the rest of the batch.</li>
  * </ol>
  *
- * <p>The batch size is intentionally modest ({@value #BATCH_SIZE}) to keep
- * individual poll cycles short.  Increase for higher-volume deployments.
+ * <p>Batch size is governed by {@link AdaptiveOutboxBatchSizer} — it grows
+ * when the queue is deep and shrinks when the queue is draining.
  */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class OutboxPoller {
 
-    static final int BATCH_SIZE = 50;
-
-    private final OutboxService outboxService;
+    private final OutboxService           outboxService;
+    private final AdaptiveOutboxBatchSizer batchSizer;
+    private final OutboxThroughputMetrics  throughputMetrics;
 
     @Scheduled(fixedRate = 30_000, initialDelay = 10_000)
     public void poll() {
-        List<Long> ids = outboxService.lockDueEvents(BATCH_SIZE);
+        try (var ctx = WorkloadContext.with(WorkloadType.OUTBOX)) {
+            doPoll();
+        }
+    }
+
+    private void doPoll() {
+        throughputMetrics.getPollsTotal().increment();
+        throughputMetrics.refreshSnapshots();
+
+        int batchSize = batchSizer.currentBatch();
+        Timer.Sample sample = Timer.start(throughputMetrics.getMeterRegistry());
+
+        List<Long> ids = outboxService.lockDueEvents(batchSize);
 
         if (ids.isEmpty()) {
+            sample.stop(throughputMetrics.getPollDuration());
+            batchSizer.recordPollResult(0);
             return;
         }
 
-        log.debug("OutboxPoller: processing {} event(s)", ids.size());
+        log.debug("OutboxPoller: processing {} event(s) (batchSize={})", ids.size(), batchSize);
 
         for (Long id : ids) {
             try {
                 outboxService.processSingleEvent(id);
+                throughputMetrics.getItemsDispatched().increment();
             } catch (Exception e) {
                 // processSingleEvent has its own transaction and error handling;
                 // this outer catch is a safety net for unexpected infrastructure failures.
                 log.error("Unexpected error dispatching outbox event {}", id, e);
             }
         }
+
+        sample.stop(throughputMetrics.getPollDuration());
+        batchSizer.recordPollResult(ids.size());
     }
 
     /**
@@ -62,6 +85,12 @@ public class OutboxPoller {
      */
     @Scheduled(fixedRate = 300_000, initialDelay = 60_000)
     public void recoverStaleLeases() {
+        try (var ctx = WorkloadContext.with(WorkloadType.OUTBOX)) {
+            doRecoverStaleLeases();
+        }
+    }
+
+    private void doRecoverStaleLeases() {
         try {
             int recovered = outboxService.recoverStaleLeases();
             if (recovered > 0) {

@@ -44,6 +44,7 @@ class OutboxServiceTest {
     @Spy  private ObjectMapper                objectMapper = new ObjectMapper();
     @Mock private OutboxPrioritySelector      prioritySelector;
     @Mock private OutboxLeaseRecoveryService  leaseRecoveryService;
+    @Spy  private OutboxIntegrityService      integrityService = new OutboxIntegrityService();
 
     @InjectMocks
     private OutboxService outboxService;

@@ -56,6 +56,8 @@ class Phase16OutboxHardeningTest {
     @Spy  private ObjectMapper                objectMapper = new ObjectMapper();
     @Mock private OutboxPrioritySelector      prioritySelector;
     @Mock private OutboxLeaseRecoveryService  leaseRecoveryService;
+    @Spy  private com.firstclub.outbox.service.OutboxIntegrityService integrityService
+            = new com.firstclub.outbox.service.OutboxIntegrityService();
 
     @InjectMocks
     private OutboxService outboxService;
