@@ -4,7 +4,7 @@ import com.firstclub.platform.redis.RedisAvailabilityService;
 import com.firstclub.platform.redis.RedisKeyFactory;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
+
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
@@ -90,7 +90,6 @@ public class RedisSlidingWindowRateLimiter implements RateLimitService {
 
     private final RedisScript<List<Long>> slidingWindowScript;
 
-    @Autowired
     public RedisSlidingWindowRateLimiter(
             ObjectProvider<StringRedisTemplate> templateProvider,
             RedisKeyFactory keyFactory,
@@ -138,7 +137,6 @@ public class RedisSlidingWindowRateLimiter implements RateLimitService {
         String reqId  = UUID.randomUUID().toString();
 
         try {
-            @SuppressWarnings("unchecked")
             List<Long> result = template.execute(
                     slidingWindowScript,
                     List.of(key),

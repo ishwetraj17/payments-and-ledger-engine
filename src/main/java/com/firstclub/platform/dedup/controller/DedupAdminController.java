@@ -2,7 +2,7 @@ package com.firstclub.platform.dedup.controller;
 
 import com.firstclub.payments.repository.WebhookEventRepository;
 import com.firstclub.platform.dedup.BusinessEffectFingerprintRepository;
-import com.firstclub.platform.dedup.BusinessEffectDedupService;
+
 import com.firstclub.platform.dedup.dto.BusinessEffectFingerprintResponseDTO;
 import com.firstclub.platform.dedup.dto.WebhookDedupStatusDTO;
 import com.firstclub.platform.redis.RedisKeyFactory;
@@ -35,7 +35,6 @@ public class DedupAdminController {
     private static final int DEFAULT_LOOKBACK_HOURS = 24;
 
     private final BusinessEffectFingerprintRepository fingerprintRepository;
-    private final BusinessEffectDedupService          dedupService;
     private final WebhookEventRepository              webhookEventRepository;
     private final ObjectProvider<StringRedisTemplate> templateProvider;
     private final RedisKeyFactory                     keyFactory;

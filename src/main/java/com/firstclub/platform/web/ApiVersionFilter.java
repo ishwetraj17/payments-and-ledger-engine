@@ -56,9 +56,7 @@ public class ApiVersionFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         String rawVersion = request.getHeader(HEADER_NAME);
-        ApiVersion parsed = ApiVersion.parseOrDefault(rawVersion);
 
-        // Store raw header in MDC; parsedVersion is available via ApiVersionContext
         if (rawVersion != null && !rawVersion.isBlank()) {
             MdcUtil.set(StructuredLogFields.API_VERSION, rawVersion.trim());
         }

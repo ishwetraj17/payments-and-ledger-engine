@@ -196,7 +196,7 @@ public class OpsAdminController {
 
         if (entity.isPresent()) {
             IdempotencyKeyEntity rec = entity.get();
-            dbState     = rec.isProcessed() ? "PROCESSED" : "PLACEHOLDER";
+            dbState     = rec.isCompleted() ? "PROCESSED" : "PLACEHOLDER";
             requestHash = rec.getRequestHash();
             endpointSig = rec.getEndpointSignature();
             statusCode  = rec.getStatusCode();
