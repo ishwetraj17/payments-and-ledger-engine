@@ -4,6 +4,7 @@ import com.firstclub.audit.dto.AuditEntryDTO;
 import com.firstclub.audit.entity.AuditEntry;
 import com.firstclub.audit.repository.AuditEntryRepository;
 import com.firstclub.audit.service.AuditEntryService;
+import com.firstclub.audit.service.AuditChainService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -28,6 +29,7 @@ public class AuditEntryServiceImpl implements AuditEntryService {
     private static final int MAX_FAILURE_REASON_LENGTH = 2_000;
 
     private final AuditEntryRepository auditEntryRepository;
+    private final AuditChainService    auditChainService;
 
     // ── Write path ────────────────────────────────────────────────────────────
 
@@ -48,6 +50,9 @@ public class AuditEntryServiceImpl implements AuditEntryService {
             String  apiVersion,
             String  ipAddress
     ) {
+        String[] hashes = auditChainService.computeHashes(
+                merchantId, operationType, action, entityType, entityId);
+
         AuditEntry entry = AuditEntry.builder()
                 .operationType(operationType)
                 .action(action)
@@ -62,6 +67,8 @@ public class AuditEntryServiceImpl implements AuditEntryService {
                 .actorId(actorId)
                 .apiVersion(apiVersion)
                 .ipAddress(ipAddress)
+                .previousHash(hashes[0])
+                .entryHash(hashes[1])
                 .build();
 
         AuditEntry saved = auditEntryRepository.save(entry);

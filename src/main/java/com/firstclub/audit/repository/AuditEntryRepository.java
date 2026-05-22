@@ -44,4 +44,27 @@ public interface AuditEntryRepository extends JpaRepository<AuditEntry, Long> {
      */
     Page<AuditEntry> findByCorrelationIdOrderByOccurredAtDesc(
             @Param("correlationId") String correlationId, Pageable pageable);
+
+    // ── V90: hash chain ───────────────────────────────────────────────────────
+
+    /**
+     * Returns the {@code entryHash} of the most recent audit entry for a merchant, if any.
+     * Used by {@link com.firstclub.audit.service.AuditChainService} to determine the
+     * previousHash for the next entry in the chain.
+     */
+    @Query("SELECT a.entryHash FROM AuditEntry a WHERE a.merchantId = :merchantId " +
+           "AND a.entryHash IS NOT NULL ORDER BY a.occurredAt DESC, a.id DESC")
+    java.util.List<String> findLatestEntryHashByMerchantId(
+            @Param("merchantId") Long merchantId,
+            Pageable pageable);
+
+    /**
+     * Returns audit entries for a merchant ordered oldest-first — used by
+     * {@link com.firstclub.audit.service.AuditIntegrityVerifier} to walk the chain.
+     */
+    @Query("SELECT a FROM AuditEntry a WHERE a.merchantId = :merchantId " +
+           "AND a.entryHash IS NOT NULL ORDER BY a.occurredAt ASC, a.id ASC")
+    java.util.List<AuditEntry> findChainableEntriesByMerchantId(
+            @Param("merchantId") Long merchantId,
+            Pageable pageable);
 }

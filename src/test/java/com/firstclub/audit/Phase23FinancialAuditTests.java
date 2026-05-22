@@ -55,12 +55,16 @@ class Phase23FinancialAuditTests {
     @DisplayName("AuditEntryService — service layer")
     class AuditEntryServiceTests {
 
-        @Mock AuditEntryRepository repository;
-        AuditEntryService           service;
+        @Mock AuditEntryRepository                          repository;
+        @Mock com.firstclub.audit.service.AuditChainService chainService;
+        AuditEntryService                                    service;
 
         @BeforeEach
         void setUp() {
-            service = new AuditEntryServiceImpl(repository);
+            // Default: chain service returns deterministic dummy hashes (lenient — not all tests call record())
+            lenient().when(chainService.computeHashes(any(), any(), any(), any(), any()))
+                    .thenReturn(new String[]{"GENESIS", "abc123"});
+            service = new AuditEntryServiceImpl(repository, chainService);
         }
 
         @Test

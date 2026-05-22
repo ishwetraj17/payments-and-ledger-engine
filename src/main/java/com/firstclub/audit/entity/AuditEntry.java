@@ -143,4 +143,21 @@ public class AuditEntry {
     @CreationTimestamp
     @Column(name = "occurred_at", nullable = false, updatable = false)
     private LocalDateTime occurredAt;
+
+    // ── V90 hash chain ────────────────────────────────────────────────────────
+
+    /**
+     * {@code entryHash} of the immediately preceding entry in this merchant's
+     * audit chain, or "GENESIS" for the first entry.  NULL for pre-V90 rows.
+     */
+    @Column(name = "previous_hash", length = 64, updatable = false)
+    private String previousHash;
+
+    /**
+     * SHA-256 hex digest over the content fields + previousHash.
+     * Computed by {@link com.firstclub.audit.service.AuditChainService}.
+     * NULL for pre-V90 rows (verified only when non-null).
+     */
+    @Column(name = "entry_hash", length = 64, updatable = false)
+    private String entryHash;
 }
