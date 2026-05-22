@@ -57,6 +57,13 @@ swagger.json
 swagger.yaml
 
 # ======================
+#  IDE / AI tool local configs
+# ======================
+
+# Claude Code local settings (machine-specific permissions, not project config)
+.claude/
+
+# ======================
 #  Temporary files
 # ======================
 
