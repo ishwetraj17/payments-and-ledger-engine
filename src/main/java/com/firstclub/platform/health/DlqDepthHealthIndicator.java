@@ -28,8 +28,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DlqDepthHealthIndicator implements HealthIndicator {
 
-    static final long DEGRADED_THRESHOLD = 1L;
-    static final long DOWN_THRESHOLD     = 50L;
+    public static final long DEGRADED_THRESHOLD = 1L;
+    public static final long DOWN_THRESHOLD     = 50L;
 
     private final DeadLetterMessageRepository deadLetterMessageRepository;
 

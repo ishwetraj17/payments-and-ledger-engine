@@ -1,6 +1,7 @@
 package com.firstclub.outbox.shard;
 
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
@@ -12,22 +13,27 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 /**
- * Routes outbox event aggregate types to a fixed shard index.
+ * Routes outbox event aggregate types to a consistent-hash shard index.
  *
  * <h3>Sharding strategy</h3>
- * {@code shard = abs(aggregateType.hashCode()) % shardCount}
+ * Delegates to {@link ConsistentHashRing} (Ketama-style, 150 virtual nodes per physical shard).
+ * Consistent hashing minimises key remapping when the shard count changes — only
+ * {@code 1/N} of keys move on average when adding a new shard, compared to a full
+ * reshuffle with modulo hashing.
  *
- * <p>This assigns each aggregate type deterministically to a shard (0..shardCount-1).
- * Each shard can be dispatched by an independent thread, preventing a burst of
+ * <p>Each shard can be dispatched by an independent thread, preventing a burst of
  * PAYMENT events from starving SUBSCRIPTION events within the same poll window.
  *
  * <h3>Metrics</h3>
- * {@code outbox.shard.dispatched.total{shard=N}} — events dispatched per shard.
+ * {@code outbox.shard.dispatched.total{shard=N}} — events dispatched per shard.<br>
+ * {@code outbox.shard.ring.size} — total virtual-node entries in the consistent hash ring.
  */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class OutboxShardRouter {
+
+    private static final int VIRTUAL_NODES_PER_SHARD = 150;
 
     private final MeterRegistry meterRegistry;
 
@@ -35,22 +41,28 @@ public class OutboxShardRouter {
     int shardCount = 4;
 
     private final ConcurrentMap<Integer, Counter> shardCounters = new ConcurrentHashMap<>();
+    private ConsistentHashRing hashRing;
 
     @PostConstruct
     void registerMetrics() {
+        hashRing = new ConsistentHashRing(shardCount, VIRTUAL_NODES_PER_SHARD);
         for (int i = 0; i < shardCount; i++) {
             shardCounters.put(i, shardCounter(i));
         }
-        log.info("[OUTBOX-SHARD] Router initialized with {} shard(s)", shardCount);
+        Gauge.builder("outbox.shard.ring.size", hashRing, ConsistentHashRing::size)
+                .description("Total virtual-node entries in the consistent hash ring")
+                .register(meterRegistry);
+        log.info("[OUTBOX-SHARD] Router initialized with {} shard(s), ring size={}",
+                shardCount, hashRing.size());
     }
 
     /**
-     * Returns the shard index [0, shardCount) for the given aggregate type.
+     * Returns the shard index [0, shardCount) for the given aggregate type using consistent hashing.
      * Null or blank aggregate types are mapped to shard 0 (catch-all).
      */
     public int shardFor(String aggregateType) {
         if (aggregateType == null || aggregateType.isBlank()) return 0;
-        return Math.abs(aggregateType.hashCode()) % shardCount;
+        return hashRing.shardFor(aggregateType);
     }
 
     /**

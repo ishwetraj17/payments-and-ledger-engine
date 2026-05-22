@@ -1,13 +1,17 @@
 package com.firstclub.events.replay;
 
 import com.firstclub.events.entity.DomainEvent;
+import com.firstclub.events.replay.repository.EventReplayPolicyRepository;
 import com.firstclub.events.repository.DomainEventRepository;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Guards the replay pipeline to prevent duplicated or dangerous re-processing.
@@ -44,8 +48,33 @@ public class ReplaySafetyService {
             "PAYMENT_ATTEMPT_FAILED",  ReplayPolicy.ALLOW
     );
 
-    private final DomainEventRepository domainEventRepository;
-    private final MeterRegistry         meterRegistry;
+    private final DomainEventRepository      domainEventRepository;
+    private final EventReplayPolicyRepository policyRepository;
+    private final MeterRegistry               meterRegistry;
+
+    /** In-memory cache of DB-backed policy overrides; refreshed every 5 minutes. */
+    private volatile Map<String, ReplayPolicy> dbPolicyCache = new ConcurrentHashMap<>();
+
+    @PostConstruct
+    void init() {
+        refreshPolicyCache();
+    }
+
+    /** Reloads all DB-backed policy overrides into the in-memory cache. */
+    @Scheduled(fixedRate = 300_000)
+    public void refreshPolicyCache() {
+        Map<String, ReplayPolicy> fresh = new ConcurrentHashMap<>();
+        policyRepository.findAll().forEach(row -> {
+            try {
+                fresh.put(row.getEventType(), ReplayPolicy.valueOf(row.getPolicy()));
+            } catch (IllegalArgumentException ex) {
+                log.warn("Ignoring unknown replay policy value '{}' for event type '{}'",
+                        row.getPolicy(), row.getEventType());
+            }
+        });
+        dbPolicyCache = fresh;
+        log.debug("[REPLAY-POLICY] Cache refreshed — {} DB overrides loaded", fresh.size());
+    }
 
     // ── Result ───────────────────────────────────────────────────────────────
 
@@ -65,9 +94,27 @@ public class ReplaySafetyService {
 
     /**
      * Returns the {@link ReplayPolicy} that applies to {@code eventType}.
-     * Returns {@link ReplayPolicy#ALLOW} for any unregistered event type.
+     * DB overrides take precedence over the static map; unknown types default to {@link ReplayPolicy#ALLOW}.
      */
     public ReplayPolicy policyFor(String eventType) {
+        return resolvePolicy(eventType);
+    }
+
+    /**
+     * Returns an unmodifiable view of the built-in static policy map for admin/observability use.
+     */
+    public Map<String, ReplayPolicy> staticPolicies() {
+        return POLICY_MAP;
+    }
+
+    /**
+     * Resolves the effective policy for an event type: DB cache → static map → ALLOW.
+     */
+    private ReplayPolicy resolvePolicy(String eventType) {
+        ReplayPolicy dbPolicy = dbPolicyCache.get(eventType);
+        if (dbPolicy != null) {
+            return dbPolicy;
+        }
         return POLICY_MAP.getOrDefault(eventType, ReplayPolicy.ALLOW);
     }
 

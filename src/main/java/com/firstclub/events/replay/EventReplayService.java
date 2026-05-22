@@ -1,18 +1,25 @@
 package com.firstclub.events.replay;
 
 import com.firstclub.events.entity.DomainEvent;
+import com.firstclub.events.replay.entity.ReplayExecution;
+import com.firstclub.events.replay.repository.ReplayExecutionRepository;
 import com.firstclub.events.repository.DomainEventRepository;
 import com.firstclub.events.schema.DomainEventEnvelope;
 import com.firstclub.events.schema.PayloadMigrationRegistry;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Orchestrates schema-aware, idempotency-guarded replay of domain events.
@@ -38,9 +45,13 @@ import java.util.List;
 @Transactional
 public class EventReplayService {
 
+    private static final int REPLAY_PAGE_SIZE        = 200;
+    private static final int CHECKPOINT_INTERVAL     = 50;
+
     private final DomainEventRepository    domainEventRepository;
     private final PayloadMigrationRegistry migrationRegistry;
     private final ReplaySafetyService      replaySafetyService;
+    private final ReplayExecutionRepository executionRepository;
 
     // ── Single-event replay ───────────────────────────────────────────────────
 
@@ -92,6 +103,183 @@ public class EventReplayService {
         long replayed = results.stream().filter(ReplayResult::replayed).count();
         log.info("ReplayRange complete: {}/{} event(s) replayed", replayed, results.size());
         return results;
+    }
+
+    // ── Tracked replay (V91) ─────────────────────────────────────────────────
+
+    /**
+     * Runs a paginated, cursor-resumable replay over a range of event IDs and
+     * records all progress in a {@link ReplayExecution} row.
+     *
+     * <p>Events are loaded in pages of {@value #REPLAY_PAGE_SIZE}.  The
+     * {@code lastCursor} is checkpointed every {@value #CHECKPOINT_INTERVAL}
+     * events in a REQUIRES_NEW transaction so partial progress survives failures.
+     *
+     * <p>When {@code dryRun=true}, safety checks run and counts accumulate but
+     * no new event rows are persisted.
+     *
+     * @param fromEventId  inclusive lower bound of the event ID range
+     * @param toEventId    inclusive upper bound
+     * @param eventType    optional event-type filter (null = all types)
+     * @param merchantId   optional merchant filter (null = all merchants)
+     * @param initiatedBy  identity of the requesting operator
+     * @param dryRun       when true, no replay rows are written
+     * @return summary counts and the execution ID
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public ReplayExecutionResult replayWithTracking(Long fromEventId,
+                                                    Long toEventId,
+                                                    String eventType,
+                                                    Long merchantId,
+                                                    String initiatedBy,
+                                                    boolean dryRun) {
+        String ref = UUID.randomUUID().toString();
+
+        ReplayExecution execution = ReplayExecution.builder()
+                .executionRef(ref)
+                .status("RUNNING")
+                .fromEventId(fromEventId)
+                .toEventId(toEventId)
+                .eventType(eventType)
+                .merchantId(merchantId)
+                .dryRun(dryRun)
+                .initiatedBy(initiatedBy)
+                .build();
+        execution = saveExecution(execution);
+        Long executionId = execution.getId();
+
+        int totalCandidate = 0;
+        int totalReplayed  = 0;
+        int totalBlocked   = 0;
+        int totalFailed    = 0;
+        int sinceCheckpoint = 0;
+        long cursor = fromEventId;
+
+        log.info("ReplayWithTracking: executionId={} ref={} from={} to={} eventType={} merchantId={} dryRun={}",
+                executionId, ref, fromEventId, toEventId, eventType, merchantId, dryRun);
+
+        try {
+            while (cursor <= toEventId) {
+                Page<DomainEvent> page = domainEventRepository.findByIdRangeWithFilters(
+                        cursor, toEventId, eventType, merchantId,
+                        PageRequest.of(0, REPLAY_PAGE_SIZE));
+
+                if (page.isEmpty()) {
+                    break;
+                }
+
+                totalCandidate += page.getNumberOfElements();
+
+                for (DomainEvent event : page.getContent()) {
+                    try {
+                        ReplaySafetyService.ReplaySafetyCheckResult safety =
+                                replaySafetyService.checkCanReplay(event);
+                        if (!safety.allowed()) {
+                            totalBlocked++;
+                        } else if (!dryRun) {
+                            replayEvent(event);
+                            totalReplayed++;
+                        } else {
+                            // dry run: count as would-be replayed
+                            totalReplayed++;
+                        }
+                    } catch (Exception e) {
+                        log.warn("ReplayWithTracking: event {} failed: {}", event.getId(), e.getMessage());
+                        totalFailed++;
+                    }
+
+                    cursor = event.getId() + 1;
+                    sinceCheckpoint++;
+
+                    if (sinceCheckpoint >= CHECKPOINT_INTERVAL) {
+                        checkpointCursor(executionId, cursor - 1,
+                                totalCandidate, totalReplayed, totalBlocked, totalFailed);
+                        sinceCheckpoint = 0;
+                    }
+                }
+
+                if (!page.hasNext()) {
+                    break;
+                }
+            }
+
+            finaliseExecution(executionId, "DONE", null,
+                    totalCandidate, totalReplayed, totalBlocked, totalFailed, cursor - 1);
+
+            log.info("ReplayWithTracking complete: executionId={} replayed={} blocked={} failed={} dryRun={}",
+                    executionId, totalReplayed, totalBlocked, totalFailed, dryRun);
+
+        } catch (Exception e) {
+            log.error("ReplayWithTracking FAILED: executionId={}", executionId, e);
+            finaliseExecution(executionId, "FAILED", e.getMessage(),
+                    totalCandidate, totalReplayed, totalBlocked, totalFailed, cursor - 1);
+        }
+
+        return new ReplayExecutionResult(executionId, ref, totalReplayed, totalBlocked, totalFailed, dryRun);
+    }
+
+    /**
+     * Returns the execution record for {@code executionId}.
+     */
+    @Transactional(readOnly = true)
+    public Optional<ReplayExecution> getExecution(Long executionId) {
+        return executionRepository.findById(executionId);
+    }
+
+    /**
+     * Returns the execution record for the given idempotency reference.
+     */
+    @Transactional(readOnly = true)
+    public Optional<ReplayExecution> getExecutionByRef(String executionRef) {
+        return executionRepository.findByExecutionRef(executionRef);
+    }
+
+    /**
+     * Returns executions filtered by status, newest first.
+     */
+    @Transactional(readOnly = true)
+    public List<ReplayExecution> listExecutionsByStatus(String status) {
+        return executionRepository.findByStatusOrderByStartedAtDesc(status);
+    }
+
+    // ── Checkpoint helpers — REQUIRES_NEW so progress commits independently ──
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public ReplayExecution saveExecution(ReplayExecution execution) {
+        return executionRepository.save(execution);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void checkpointCursor(Long executionId, long cursor,
+                                  int candidate, int replayed, int blocked, int failed) {
+        executionRepository.findById(executionId).ifPresent(exec -> {
+            exec.setLastCursor(cursor);
+            exec.setTotalCandidate(candidate);
+            exec.setTotalReplayed(replayed);
+            exec.setTotalBlocked(blocked);
+            exec.setTotalFailed(failed);
+            executionRepository.save(exec);
+        });
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void finaliseExecution(Long executionId, String status, String errorMessage,
+                                   int candidate, int replayed, int blocked, int failed,
+                                   long lastCursor) {
+        executionRepository.findById(executionId).ifPresent(exec -> {
+            exec.setStatus(status);
+            exec.setCompletedAt(LocalDateTime.now());
+            exec.setLastCursor(lastCursor);
+            exec.setTotalCandidate(candidate);
+            exec.setTotalReplayed(replayed);
+            exec.setTotalBlocked(blocked);
+            exec.setTotalFailed(failed);
+            if (errorMessage != null) {
+                exec.setErrorMessage(errorMessage.substring(
+                        0, Math.min(errorMessage.length(), 2000)));
+            }
+            executionRepository.save(exec);
+        });
     }
 
     // ── Internal ─────────────────────────────────────────────────────────────

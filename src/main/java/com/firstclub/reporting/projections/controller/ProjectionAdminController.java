@@ -20,10 +20,12 @@ import com.firstclub.reporting.projections.dto.ProjectionLagReport;
 import com.firstclub.reporting.projections.dto.RebuildResponseDTO;
 import com.firstclub.reporting.projections.entity.CustomerBillingSummaryProjection;
 import com.firstclub.reporting.projections.entity.MerchantDailyKpiProjection;
+import com.firstclub.reporting.projections.entity.ProjectionRebuildExecution;
 import com.firstclub.reporting.projections.repository.CustomerBillingSummaryProjectionRepository;
 import com.firstclub.reporting.projections.repository.MerchantDailyKpiProjectionRepository;
 import com.firstclub.reporting.projections.service.ProjectionConsistencyChecker;
 import com.firstclub.reporting.projections.service.ProjectionLagMonitor;
+import com.firstclub.reporting.projections.service.ProjectionRebuildCoordinator;
 import com.firstclub.reporting.projections.service.ProjectionRebuildService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -39,6 +41,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -60,6 +63,7 @@ public class ProjectionAdminController {
     private final CustomerBillingSummaryProjectionRepository  billingSummaryRepo;
     private final MerchantDailyKpiProjectionRepository        kpiRepo;
     private final ProjectionRebuildService                    projectionRebuildService;
+    private final ProjectionRebuildCoordinator                rebuildCoordinator;
     private final ProjectionLagMonitor                        lagMonitor;
     private final ProjectionConsistencyChecker                consistencyChecker;
 
@@ -302,6 +306,59 @@ public class ProjectionAdminController {
         };
 
         return ResponseEntity.ok(result);
+    }
+
+    // ── Tracked rebuild (async, with execution record) ───────────────────────
+
+    /**
+     * POST /api/v2/admin/projections/{name}/rebuild
+     *
+     * <p>Starts an async, tracked rebuild. Returns the execution ID immediately.
+     * Poll {@code GET /api/v2/admin/projections/{name}/rebuild-status} for progress.
+     * Rejects concurrent rebuilds for the same projection with 409.
+     */
+    @Operation(summary = "Start a tracked async rebuild for a projection",
+               description = "Creates a rebuild execution record and runs the rebuild asynchronously. Returns executionId for polling.")
+    @PostMapping("/{name}/rebuild")
+    public ResponseEntity<Map<String, Object>> startTrackedRebuild(
+            @Parameter(description = "Projection name") @PathVariable String name) {
+
+        Long executionId = rebuildCoordinator.startRebuild(name);
+        return ResponseEntity.accepted().body(Map.of(
+                "executionId",     executionId,
+                "projectionName",  name,
+                "status",          "PENDING",
+                "message",         "Rebuild queued. Poll rebuild-status for progress."
+        ));
+    }
+
+    /**
+     * GET /api/v2/admin/projections/{name}/rebuild-status
+     *
+     * <p>Returns recent rebuild executions for the named projection, newest first.
+     */
+    @Operation(summary = "List recent rebuild executions for a projection",
+               description = "Returns execution records in descending start-time order.")
+    @GetMapping("/{name}/rebuild-status")
+    public ResponseEntity<List<ProjectionRebuildExecution>> getRebuildStatus(
+            @Parameter(description = "Projection name") @PathVariable String name) {
+
+        return ResponseEntity.ok(rebuildCoordinator.listExecutions(name));
+    }
+
+    /**
+     * GET /api/v2/admin/projections/rebuild-executions/{executionId}
+     *
+     * <p>Returns a single rebuild execution by ID.
+     */
+    @Operation(summary = "Get a rebuild execution by ID")
+    @GetMapping("/rebuild-executions/{executionId}")
+    public ResponseEntity<ProjectionRebuildExecution> getRebuildExecution(
+            @Parameter(description = "Execution ID") @PathVariable Long executionId) {
+
+        return rebuildCoordinator.getExecution(executionId)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
     }
 
     // ── Lag monitoring (Phase 19) ─────────────────────────────────────────────

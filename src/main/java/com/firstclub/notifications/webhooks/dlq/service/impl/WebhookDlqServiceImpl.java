@@ -9,6 +9,8 @@ import com.firstclub.notifications.webhooks.entity.MerchantWebhookDeliveryStatus
 import com.firstclub.notifications.webhooks.entity.MerchantWebhookEndpoint;
 import com.firstclub.notifications.webhooks.repository.MerchantWebhookDeliveryRepository;
 import com.firstclub.notifications.webhooks.repository.MerchantWebhookEndpointRepository;
+import com.firstclub.payments.dlq.DlqFailureClass;
+import com.firstclub.payments.dlq.PoisonMessageClassifier;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
@@ -36,6 +38,7 @@ public class WebhookDlqServiceImpl implements WebhookDlqService {
     private final MerchantWebhookDeliveryRepository  deliveryRepository;
     private final MerchantWebhookEndpointRepository  endpointRepository;
     private final MeterRegistry                      meterRegistry;
+    private final PoisonMessageClassifier            poisonMessageClassifier;
 
     private Counter ingestCounter;
     private Counter replayCounter;
@@ -70,6 +73,8 @@ public class WebhookDlqServiceImpl implements WebhookDlqService {
         }
 
         Long merchantId = resolveMerchantId(delivery.getEndpointId());
+        DlqFailureClass failureClass = poisonMessageClassifier.classify(
+                delivery.getLastError(), delivery.getAttemptCount());
         WebhookDlqEntry entry = WebhookDlqEntry.builder()
                 .deliveryId(deliveryId)
                 .endpointId(delivery.getEndpointId())
@@ -82,6 +87,7 @@ public class WebhookDlqServiceImpl implements WebhookDlqService {
                 .originalAttemptCount(delivery.getAttemptCount())
                 .replayCount(0)
                 .status(WebhookDlqStatus.QUEUED)
+                .failureClass(failureClass)
                 .build();
 
         dlqRepository.save(entry);

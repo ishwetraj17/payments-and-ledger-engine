@@ -1,5 +1,6 @@
 package com.firstclub.notifications.webhooks.dlq.entity;
 
+import com.firstclub.payments.dlq.DlqFailureClass;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -95,6 +96,21 @@ public class WebhookDlqEntry {
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    /**
+     * Coarse failure classification assigned by
+     * {@link com.firstclub.payments.dlq.PoisonMessageClassifier} at ingest time.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "failure_class", length = 32)
+    @Builder.Default
+    private DlqFailureClass failureClass = DlqFailureClass.UNKNOWN;
+
+    /**
+     * When the entry was last reclassified by an operator or automated process.
+     */
+    @Column(name = "reclassified_at")
+    private LocalDateTime reclassifiedAt;
 
     public enum WebhookDlqStatus {
         /** Awaiting operator review or scheduled replay. */

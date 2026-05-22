@@ -2,6 +2,9 @@ package com.firstclub.events.controller;
 
 import com.firstclub.events.dto.EventListResponseDTO;
 import com.firstclub.events.entity.DomainEvent;
+import com.firstclub.events.replay.EventReplayService;
+import com.firstclub.events.replay.ReplayExecutionResult;
+import com.firstclub.events.replay.entity.ReplayExecution;
 import com.firstclub.events.repository.DomainEventRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -17,6 +20,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * Admin endpoint for querying the domain event log with rich filters.
@@ -32,6 +36,7 @@ import java.time.LocalDateTime;
 public class EventAdminController {
 
     private final DomainEventRepository domainEventRepository;
+    private final EventReplayService    eventReplayService;
 
     /**
      * GET /api/v2/admin/events
@@ -69,5 +74,64 @@ public class EventAdminController {
                 merchantId, eventType, aggregateType, aggregateId, from, to, pageable);
 
         return ResponseEntity.ok(page.map(EventListResponseDTO::from));
+    }
+
+    // ── Tracked replay (V91) ─────────────────────────────────────────────────
+
+    /**
+     * POST /api/v2/admin/events/replay
+     *
+     * <p>Starts a cursor-resumable replay over a contiguous event ID range.
+     * Returns a {@link ReplayExecutionResult} with counts and the execution ID.
+     */
+    @Operation(summary = "Start a tracked event replay by ID range",
+               description = "Replays events with IDs in [fromEventId, toEventId]. "
+                           + "Optional eventType and merchantId filters narrow the set. "
+                           + "dryRun=true runs safety checks without persisting new events.")
+    @PostMapping("/replay")
+    public ResponseEntity<ReplayExecutionResult> startReplay(
+            @Parameter(description = "Inclusive lower event ID bound") @RequestParam Long fromEventId,
+            @Parameter(description = "Inclusive upper event ID bound") @RequestParam Long toEventId,
+            @Parameter(description = "Optional event type filter") @RequestParam(required = false) String eventType,
+            @Parameter(description = "Optional merchant ID filter") @RequestParam(required = false) Long merchantId,
+            @Parameter(description = "When true, safety checks run but no replay rows are written")
+            @RequestParam(defaultValue = "false") boolean dryRun) {
+
+        ReplayExecutionResult result = eventReplayService.replayWithTracking(
+                fromEventId, toEventId, eventType, merchantId,
+                "admin-api", dryRun);
+        return ResponseEntity.accepted().body(result);
+    }
+
+    /**
+     * GET /api/v2/admin/events/replay/{executionId}
+     *
+     * <p>Returns the replay execution record for {@code executionId}.
+     */
+    @Operation(summary = "Get a replay execution by ID")
+    @GetMapping("/replay/{executionId}")
+    public ResponseEntity<ReplayExecution> getReplayExecution(
+            @Parameter(description = "Execution ID") @PathVariable Long executionId) {
+
+        return eventReplayService.getExecution(executionId)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    /**
+     * GET /api/v2/admin/events/replay?status=RUNNING
+     *
+     * <p>Lists executions filtered by status (PENDING, RUNNING, DONE, FAILED, CANCELLED).
+     */
+    @Operation(summary = "List replay executions by status")
+    @GetMapping("/replay")
+    public ResponseEntity<List<ReplayExecution>> listReplayExecutions(
+            @Parameter(description = "Status filter, e.g. RUNNING, DONE, FAILED")
+            @RequestParam(required = false) String status) {
+
+        if (status != null && !status.isBlank()) {
+            return ResponseEntity.ok(eventReplayService.listExecutionsByStatus(status.toUpperCase()));
+        }
+        return ResponseEntity.ok(eventReplayService.listExecutionsByStatus("RUNNING"));
     }
 }

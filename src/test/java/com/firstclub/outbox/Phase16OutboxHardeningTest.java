@@ -9,6 +9,7 @@ import com.firstclub.outbox.lease.OutboxLeaseRecoveryService;
 import com.firstclub.outbox.ordering.OutboxPrioritySelector;
 import com.firstclub.outbox.repository.OutboxEventRepository;
 import com.firstclub.outbox.service.OutboxService;
+import com.firstclub.payments.dlq.PoisonMessageClassifier;
 import com.firstclub.payments.entity.DeadLetterMessage;
 import com.firstclub.payments.repository.DeadLetterMessageRepository;
 import io.micrometer.core.instrument.Counter;
@@ -58,6 +59,7 @@ class Phase16OutboxHardeningTest {
     @Mock private OutboxLeaseRecoveryService  leaseRecoveryService;
     @Spy  private com.firstclub.outbox.service.OutboxIntegrityService integrityService
             = new com.firstclub.outbox.service.OutboxIntegrityService();
+    @Mock private PoisonMessageClassifier     poisonMessageClassifier;
 
     @InjectMocks
     private OutboxService outboxService;

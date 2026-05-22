@@ -327,3 +327,30 @@ groups:
         annotations:
           summary: "Audit trail hash chain integrity failure"
           description: "{{ $value }} audit entries have failed hash-chain verification — possible data tampering"
+
+  # ── DLQ age alerting ─────────────────────────────────────────────────────────
+  - name: firstclub.dlq.age
+    interval: 60s
+    rules:
+
+      - alert: DlqOldestOutboxEventStale
+        expr: |
+          dlq_outbox_oldest_age_seconds > 86400
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Outbox DLQ has event older than 24h"
+          description: "Oldest outbox DLQ message is {{ $value }}s old — manual review required"
+
+      - alert: DlqOldestWebhookEventStale
+        expr: |
+          dlq_webhook_oldest_age_seconds > 86400
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Webhook DLQ has event older than 24h"
+          description: "Oldest webhook DLQ entry is {{ $value }}s old — manual review required"

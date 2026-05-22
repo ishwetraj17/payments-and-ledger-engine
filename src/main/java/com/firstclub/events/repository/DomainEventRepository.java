@@ -81,4 +81,32 @@ public interface DomainEventRepository extends JpaRepository<DomainEvent, Long> 
 
     /** Lists all events that are themselves replays, ordered newest-first. */
     List<DomainEvent> findByReplayedTrueOrderByCreatedAtDesc();
+
+    // ── V91: ID-range replay execution queries ────────────────────────────────
+
+    /**
+     * Finds a page of events with IDs in [{@code fromId}, {@code toId}] with
+     * optional event-type and merchant filters.  Used by the tracked replay
+     * execution path for cursor-based pagination.
+     */
+    @Query(value = """
+            SELECT * FROM domain_events e
+            WHERE e.id BETWEEN :fromId AND :toId
+              AND (CAST(:eventType AS VARCHAR)  IS NULL OR e.event_type  = CAST(:eventType AS VARCHAR))
+              AND (CAST(:merchantId AS BIGINT)  IS NULL OR e.merchant_id = CAST(:merchantId AS BIGINT))
+            ORDER BY e.id ASC
+            """,
+            countQuery = """
+            SELECT COUNT(*) FROM domain_events e
+            WHERE e.id BETWEEN :fromId AND :toId
+              AND (CAST(:eventType AS VARCHAR)  IS NULL OR e.event_type  = CAST(:eventType AS VARCHAR))
+              AND (CAST(:merchantId AS BIGINT)  IS NULL OR e.merchant_id = CAST(:merchantId AS BIGINT))
+            """,
+            nativeQuery = true)
+    org.springframework.data.domain.Page<DomainEvent> findByIdRangeWithFilters(
+            @Param("fromId")     Long fromId,
+            @Param("toId")       Long toId,
+            @Param("eventType")  String eventType,
+            @Param("merchantId") Long merchantId,
+            org.springframework.data.domain.Pageable pageable);
 }

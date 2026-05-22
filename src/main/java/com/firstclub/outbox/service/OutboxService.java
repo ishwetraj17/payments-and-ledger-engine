@@ -10,6 +10,8 @@ import com.firstclub.outbox.lease.OutboxLeaseHeartbeat;
 import com.firstclub.outbox.lease.OutboxLeaseRecoveryService;
 import com.firstclub.outbox.ordering.OutboxPrioritySelector;
 import com.firstclub.outbox.repository.OutboxEventRepository;
+import com.firstclub.payments.dlq.DlqFailureClass;
+import com.firstclub.payments.dlq.PoisonMessageClassifier;
 import com.firstclub.payments.entity.DeadLetterMessage;
 import com.firstclub.payments.repository.DeadLetterMessageRepository;
 import com.firstclub.platform.chaos.FailureInjectionService;
@@ -71,6 +73,7 @@ public class OutboxService {
     private final OutboxPrioritySelector     prioritySelector;
     private final OutboxLeaseRecoveryService leaseRecoveryService;
     private final OutboxIntegrityService     integrityService;
+    private final PoisonMessageClassifier    poisonMessageClassifier;
 
     /** Optional chaos injection — null in prod (bean is @Profile("!prod")). */
     @Nullable
@@ -271,12 +274,18 @@ public class OutboxService {
     }
 
     private void writeToDLQ(OutboxEvent event) {
+        String errorText = event.getLastError() != null ? event.getLastError() : "unknown";
+        int attempts     = event.getAttempts();
+        DlqFailureClass failureClass = poisonMessageClassifier.classify(errorText, attempts);
+
         deadLetterRepository.save(DeadLetterMessage.builder()
                 .source("OUTBOX")
                 .payload(event.getEventType() + "|" + event.getPayload())
-                .error(event.getLastError() != null ? event.getLastError() : "unknown")
+                .error(errorText)
                 .failureCategory(event.getFailureCategory())
                 .merchantId(event.getMerchantId())
+                .failureClass(failureClass)
+                .retryCount(0)
                 .build());
     }
 

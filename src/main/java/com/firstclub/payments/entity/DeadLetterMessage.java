@@ -1,5 +1,6 @@
 package com.firstclub.payments.entity;
 
+import com.firstclub.payments.dlq.DlqFailureClass;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -46,4 +47,28 @@ public class DeadLetterMessage {
      */
     @Column(name = "merchant_id")
     private Long merchantId;
+
+    /**
+     * Coarse failure classification assigned by {@link com.firstclub.payments.dlq.PoisonMessageClassifier}
+     * at DLQ write time.  Stored as VARCHAR to survive enum evolution.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "failure_class", length = 32)
+    @Builder.Default
+    private DlqFailureClass failureClass = DlqFailureClass.UNKNOWN;
+
+    /**
+     * When the entry was last reclassified by an operator or automated process.
+     * Null on first write.
+     */
+    @Column(name = "reclassified_at")
+    private LocalDateTime reclassifiedAt;
+
+    /**
+     * Number of retry attempts made after the entry landed in the DLQ.
+     * Incremented each time the entry is re-queued via {@code DlqOpsService.retryDlqEntry}.
+     */
+    @Builder.Default
+    @Column(name = "retry_count", nullable = false)
+    private int retryCount = 0;
 }

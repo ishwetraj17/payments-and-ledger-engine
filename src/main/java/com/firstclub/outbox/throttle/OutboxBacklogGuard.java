@@ -125,4 +125,16 @@ public class OutboxBacklogGuard {
     public int currentPressureLevel() {
         return pressureLevel.get();
     }
+
+    /**
+     * Returns the raw integer pressure level for external consumers such as
+     * {@link com.firstclub.platform.backpressure.OutboxDepthBackpressureFilter}.
+     * Equivalent to {@link #currentPressureLevel()} but named for clarity at
+     * call sites that gate HTTP request shedding.
+     *
+     * @return 0=NORMAL, 1=ELEVATED, 2=CRITICAL
+     */
+    public int getCurrentPressureLevel() {
+        return pressureLevel.get();
+    }
 }

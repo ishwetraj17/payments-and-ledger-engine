@@ -8,6 +8,7 @@ import com.firstclub.outbox.handler.OutboxEventHandlerRegistry;
 import com.firstclub.outbox.lease.OutboxLeaseRecoveryService;
 import com.firstclub.outbox.ordering.OutboxPrioritySelector;
 import com.firstclub.outbox.repository.OutboxEventRepository;
+import com.firstclub.payments.dlq.PoisonMessageClassifier;
 import com.firstclub.payments.entity.DeadLetterMessage;
 import com.firstclub.payments.repository.DeadLetterMessageRepository;
 import io.micrometer.core.instrument.Counter;
@@ -34,6 +35,7 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("OutboxService Unit Tests")
+@SuppressWarnings("null") // Mockito thenAnswer lambdas return @Nullable but repos declare @NonNull
 class OutboxServiceTest {
 
     @Mock private OutboxEventRepository       outboxEventRepository;
@@ -45,6 +47,7 @@ class OutboxServiceTest {
     @Mock private OutboxPrioritySelector      prioritySelector;
     @Mock private OutboxLeaseRecoveryService  leaseRecoveryService;
     @Spy  private OutboxIntegrityService      integrityService = new OutboxIntegrityService();
+    @Mock private PoisonMessageClassifier     poisonMessageClassifier;
 
     @InjectMocks
     private OutboxService outboxService;

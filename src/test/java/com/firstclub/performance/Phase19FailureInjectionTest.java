@@ -171,6 +171,7 @@ class Phase19FailureInjectionTest {
         @Spy   ObjectMapper                objectMapper = new ObjectMapper();
         @Mock  com.firstclub.outbox.ordering.OutboxPrioritySelector prioritySelector;
         @Mock  com.firstclub.outbox.lease.OutboxLeaseRecoveryService leaseRecoveryService;
+        @Mock  com.firstclub.payments.dlq.PoisonMessageClassifier poisonMessageClassifier;
 
         OutboxService outboxService;
 
@@ -179,7 +180,8 @@ class Phase19FailureInjectionTest {
             when(meterRegistry.counter("outbox_failed_total")).thenReturn(outboxCounter);
             outboxService = new OutboxService(
                     outboxEventRepository, deadLetterRepository, handlerRegistry, objectMapper, meterRegistry,
-                    prioritySelector, leaseRecoveryService, new com.firstclub.outbox.service.OutboxIntegrityService());
+                    prioritySelector, leaseRecoveryService, new com.firstclub.outbox.service.OutboxIntegrityService(),
+                    poisonMessageClassifier);
             outboxService.init(); // simulate @PostConstruct (not called in unit tests)
         }
 

@@ -1,6 +1,9 @@
 package com.firstclub.platform.dedup;
 
 import com.firstclub.platform.redis.RedisKeyFactory;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -58,6 +61,32 @@ public class BusinessEffectDedupService {
     private final ObjectProvider<StringRedisTemplate> templateProvider;
     private final RedisKeyFactory                     keyFactory;
     private final BusinessEffectFingerprintRepository repository;
+    private final MeterRegistry                       meterRegistry;
+
+    private Counter redisHitCounter;
+    private Counter redisUnavailableCounter;
+    private Counter dbNewCounter;
+    private Counter dbDuplicateCounter;
+
+    @PostConstruct
+    void initMetrics() {
+        redisHitCounter = Counter.builder("dedup.check.result")
+                .tag("tier", "redis").tag("result", "hit")
+                .description("Dedup checks that returned a Redis cache hit")
+                .register(meterRegistry);
+        redisUnavailableCounter = Counter.builder("dedup.check.result")
+                .tag("tier", "redis").tag("result", "unavailable")
+                .description("Dedup checks where Redis threw an exception")
+                .register(meterRegistry);
+        dbNewCounter = Counter.builder("dedup.check.result")
+                .tag("tier", "db").tag("result", "new")
+                .description("Dedup checks that resulted in a successful INSERT")
+                .register(meterRegistry);
+        dbDuplicateCounter = Counter.builder("dedup.check.result")
+                .tag("tier", "db").tag("result", "duplicate")
+                .description("Dedup checks that caught a DataIntegrityViolationException")
+                .register(meterRegistry);
+    }
 
     // ── Primary API ───────────────────────────────────────────────────────
 
@@ -90,22 +119,19 @@ public class BusinessEffectDedupService {
                         .setIfAbsent(key, "1", Duration.ofSeconds(TTL_SECONDS));
                 if (Boolean.FALSE.equals(isNew)) {
                     log.info("[DEDUP] Redis HIT — duplicate {} effect (fp={})", effectType, abbreviate(fingerprint));
+                    redisHitCounter.increment();
                     return DedupResult.DUPLICATE;
                 }
             } catch (Exception ex) {
                 log.warn("[DEDUP] Redis check failed for {} — falling through to DB tier: {}",
                         effectType, ex.getMessage());
+                redisUnavailableCounter.increment();
             }
         }
 
         // ── Tier 2: DB durable path ───────────────────────────────────────
         try {
-            if (repository.existsByEffectTypeAndFingerprint(effectType, fingerprint)) {
-                log.info("[DEDUP] DB HIT — duplicate {} effect (fp={})", effectType, abbreviate(fingerprint));
-                return DedupResult.DUPLICATE;
-            }
-
-            repository.save(BusinessEffectFingerprint.builder()
+            repository.saveAndFlush(BusinessEffectFingerprint.builder()
                     .effectType(effectType)
                     .fingerprint(fingerprint)
                     .referenceType(referenceType)
@@ -114,12 +140,13 @@ public class BusinessEffectDedupService {
 
             log.debug("[DEDUP] Recorded new {} effect (fp={}, ref={}:{})",
                     effectType, abbreviate(fingerprint), referenceType, referenceId);
+            dbNewCounter.increment();
             return DedupResult.NEW;
 
         } catch (DataIntegrityViolationException ex) {
-            // Concurrent INSERT race — another instance won the race
             log.info("[DEDUP] Concurrent DB INSERT race — duplicate {} effect (fp={})",
                     effectType, abbreviate(fingerprint));
+            dbDuplicateCounter.increment();
             return DedupResult.DUPLICATE;
         }
     }

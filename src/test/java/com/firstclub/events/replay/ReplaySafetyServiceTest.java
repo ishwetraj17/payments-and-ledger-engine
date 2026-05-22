@@ -1,6 +1,8 @@
 package com.firstclub.events.replay;
 
 import com.firstclub.events.entity.DomainEvent;
+import com.firstclub.events.replay.entity.EventReplayPolicy;
+import com.firstclub.events.replay.repository.EventReplayPolicyRepository;
 import com.firstclub.events.repository.DomainEventRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,22 +13,27 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class ReplaySafetyServiceTest {
 
-    @Mock DomainEventRepository domainEventRepository;
+    @Mock DomainEventRepository    domainEventRepository;
+    @Mock EventReplayPolicyRepository policyRepository;
 
-    SimpleMeterRegistry    registry;
-    ReplaySafetyService    service;
+    SimpleMeterRegistry registry;
+    ReplaySafetyService service;
 
     @BeforeEach
     void setUp() {
         registry = new SimpleMeterRegistry();
-        service  = new ReplaySafetyService(domainEventRepository, registry);
+        when(policyRepository.findAll()).thenReturn(List.of());
+        service  = new ReplaySafetyService(domainEventRepository, policyRepository, registry);
+        service.init();
         when(domainEventRepository.existsByOriginalEventId(any())).thenReturn(false);
     }
 
@@ -129,15 +136,6 @@ class ReplaySafetyServiceTest {
     }
 
     @Test
-    void checkCanReplay_unknownEventType_defaultsToAllow() {
-        DomainEvent event = event(6L, "UNKNOWN_EVENT_TYPE", false);
-
-        ReplaySafetyService.ReplaySafetyCheckResult result = service.checkCanReplay(event);
-
-        assertThat(result.allowed()).isTrue();
-    }
-
-    @Test
     void checkCanReplay_allowed_incrementsAllowedCounter() {
         service.checkCanReplay(event(7L, "SUBSCRIPTION_ACTIVATED", false));
 
@@ -145,7 +143,7 @@ class ReplaySafetyServiceTest {
                 .counter().count()).isEqualTo(1.0);
     }
 
-    // ── policyFor ─────────────────────────────────────────────────────────────
+    // ── policyFor — static map fallback ──────────────────────────────────────
 
     @Test
     void policyFor_blockedType_returnsBlocked() {
@@ -161,6 +159,107 @@ class ReplaySafetyServiceTest {
     @Test
     void policyFor_unknownType_returnsAllow() {
         assertThat(service.policyFor("COMPLETELY_NEW_EVENT")).isEqualTo(ReplayPolicy.ALLOW);
+    }
+
+    // ── testUnknownEventType_defaultsToAllow ─────────────────────────────────
+
+    @Test
+    void testUnknownEventType_defaultsToAllow() {
+        DomainEvent event = event(6L, "UNKNOWN_EVENT_TYPE", false);
+
+        ReplaySafetyService.ReplaySafetyCheckResult result = service.checkCanReplay(event);
+
+        assertThat(result.allowed()).isTrue();
+    }
+
+    // ── testDbPolicy_overridesStaticMap ───────────────────────────────────────
+
+    @Test
+    void testDbPolicy_overridesStaticMap() {
+        EventReplayPolicy dbOverride = EventReplayPolicy.builder()
+                .id(1L)
+                .eventType("SUBSCRIPTION_ACTIVATED")
+                .policy("BLOCKED")
+                .reason("Test override")
+                .build();
+        when(policyRepository.findAll()).thenReturn(List.of(dbOverride));
+
+        service.refreshPolicyCache();
+
+        assertThat(service.policyFor("SUBSCRIPTION_ACTIVATED"))
+                .as("DB BLOCKED override must take precedence over static ALLOW")
+                .isEqualTo(ReplayPolicy.BLOCKED);
+    }
+
+    @Test
+    void testDbPolicy_blocksEventTypeThatWasAllowed() {
+        EventReplayPolicy dbOverride = EventReplayPolicy.builder()
+                .id(2L)
+                .eventType("SUBSCRIPTION_CANCELLED")
+                .policy("IDEMPOTENT_ONLY")
+                .reason("Tighten policy in prod")
+                .build();
+        when(policyRepository.findAll()).thenReturn(List.of(dbOverride));
+
+        service.refreshPolicyCache();
+
+        assertThat(service.policyFor("SUBSCRIPTION_CANCELLED"))
+                .isEqualTo(ReplayPolicy.IDEMPOTENT_ONLY);
+
+        DomainEvent event = event(10L, "SUBSCRIPTION_CANCELLED", false);
+        when(domainEventRepository.existsByOriginalEventId(10L)).thenReturn(true);
+        ReplaySafetyService.ReplaySafetyCheckResult result = service.checkCanReplay(event);
+        assertThat(result.allowed()).isFalse();
+    }
+
+    // ── testCacheRefresh_picksUpNewPolicy ─────────────────────────────────────
+
+    @Test
+    void testCacheRefresh_picksUpNewPolicy() {
+        assertThat(service.policyFor("PAYMENT_ATTEMPT_FAILED")).isEqualTo(ReplayPolicy.ALLOW);
+
+        EventReplayPolicy newOverride = EventReplayPolicy.builder()
+                .id(3L)
+                .eventType("PAYMENT_ATTEMPT_FAILED")
+                .policy("BLOCKED")
+                .reason("Temporarily blocked for investigation")
+                .build();
+        when(policyRepository.findAll()).thenReturn(List.of(newOverride));
+
+        service.refreshPolicyCache();
+
+        assertThat(service.policyFor("PAYMENT_ATTEMPT_FAILED"))
+                .as("After cache refresh, new DB policy must be visible")
+                .isEqualTo(ReplayPolicy.BLOCKED);
+    }
+
+    @Test
+    void testCacheRefresh_removedOverride_fallsBackToStaticMap() {
+        EventReplayPolicy override = EventReplayPolicy.builder()
+                .id(4L).eventType("REFUND_ISSUED").policy("ALLOW").reason("temp").build();
+        when(policyRepository.findAll()).thenReturn(List.of(override));
+        service.refreshPolicyCache();
+        assertThat(service.policyFor("REFUND_ISSUED")).isEqualTo(ReplayPolicy.ALLOW);
+
+        when(policyRepository.findAll()).thenReturn(List.of());
+        service.refreshPolicyCache();
+
+        assertThat(service.policyFor("REFUND_ISSUED"))
+                .as("After removing DB override, static BLOCKED policy must be restored")
+                .isEqualTo(ReplayPolicy.BLOCKED);
+    }
+
+    @Test
+    void testCacheRefresh_ignoresUnknownPolicyValues() {
+        EventReplayPolicy badRow = EventReplayPolicy.builder()
+                .id(5L).eventType("SOME_EVENT").policy("INVALID_VALUE").build();
+        when(policyRepository.findAll()).thenReturn(List.of(badRow));
+
+        service.refreshPolicyCache();
+
+        assertThat(service.policyFor("SOME_EVENT"))
+                .as("Unknown policy value must be ignored — fallback to ALLOW")
+                .isEqualTo(ReplayPolicy.ALLOW);
     }
 
     // ── ReplaySafetyCheckResult helpers ───────────────────────────────────────

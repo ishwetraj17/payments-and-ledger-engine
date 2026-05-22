@@ -31,11 +31,13 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 @DisplayName("WebhookDlqService Unit Tests")
+@SuppressWarnings("null") // Mockito thenAnswer lambdas return @Nullable but repos declare @NonNull
 class WebhookDlqServiceTest {
 
     @Mock private WebhookDlqRepository               dlqRepository;
     @Mock private MerchantWebhookDeliveryRepository  deliveryRepository;
     @Mock private MerchantWebhookEndpointRepository  endpointRepository;
+    @Mock private com.firstclub.payments.dlq.PoisonMessageClassifier poisonMessageClassifier;
 
     private SimpleMeterRegistry meterRegistry;
     private WebhookDlqServiceImpl service;
@@ -43,7 +45,7 @@ class WebhookDlqServiceTest {
     @BeforeEach
     void setUp() {
         meterRegistry = new SimpleMeterRegistry();
-        service = new WebhookDlqServiceImpl(dlqRepository, deliveryRepository, endpointRepository, meterRegistry);
+        service = new WebhookDlqServiceImpl(dlqRepository, deliveryRepository, endpointRepository, meterRegistry, poisonMessageClassifier);
         ReflectionTestUtils.invokeMethod(service, "init");
 
         // default: endpoint belongs to merchant 42

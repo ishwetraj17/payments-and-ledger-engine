@@ -7,6 +7,8 @@ import com.firstclub.ledger.entity.LedgerEntryType;
 import com.firstclub.ledger.entity.LedgerReferenceType;
 import com.firstclub.ledger.entity.LineDirection;
 import com.firstclub.ledger.service.LedgerService;
+import com.firstclub.payments.dlq.DlqFailureClass;
+import com.firstclub.payments.dlq.PoisonMessageClassifier;
 import com.firstclub.payments.dto.WebhookPayloadDTO;
 import com.firstclub.payments.entity.*;
 import com.firstclub.payments.model.PaymentIntentStatus;
@@ -61,6 +63,7 @@ public class WebhookProcessingService {
     private final ObjectMapper objectMapper;
     private final MeterRegistry meterRegistry;
     private final WebhookDedupService webhookDedupService;
+    private final PoisonMessageClassifier poisonMessageClassifier;
 
     private Counter paymentSuccessCounter;
     private Counter paymentFailedCounter;
@@ -325,10 +328,14 @@ public class WebhookProcessingService {
         webhookEventRepository.save(event);
 
         // Always write a dead-letter record so on-call can inspect failures
+        String effectiveError = errorMessage != null ? errorMessage : "unknown error";
+        DlqFailureClass failureClass = poisonMessageClassifier.classify(effectiveError, newAttempts);
         deadLetterRepository.save(DeadLetterMessage.builder()
                 .source("WEBHOOK")
                 .payload(event.getPayload())
-                .error(errorMessage != null ? errorMessage : "unknown error")
+                .error(effectiveError)
+                .failureClass(failureClass)
+                .retryCount(0)
                 .build());
 
         webhookFailedCounter.increment();

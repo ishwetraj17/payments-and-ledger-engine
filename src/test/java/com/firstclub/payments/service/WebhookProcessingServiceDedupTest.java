@@ -45,6 +45,7 @@ class WebhookProcessingServiceDedupTest {
     @Mock private InvoiceService                 invoiceService;
     @Mock private LedgerService                  ledgerService;
     @Mock private WebhookDedupService            webhookDedupService;
+    @Mock private com.firstclub.payments.dlq.PoisonMessageClassifier poisonMessageClassifier;
 
     private final ObjectMapper      objectMapper = new ObjectMapper()
             .findAndRegisterModules();
@@ -64,7 +65,7 @@ class WebhookProcessingServiceDedupTest {
                 webhookEventRepository, paymentRepository, paymentIntentV2Repository,
                 deadLetterRepository, signatureService, paymentIntentService,
                 invoiceService, ledgerService, objectMapper, meterRegistry,
-                webhookDedupService);
+                webhookDedupService, poisonMessageClassifier);
         service.init();
     }
 
