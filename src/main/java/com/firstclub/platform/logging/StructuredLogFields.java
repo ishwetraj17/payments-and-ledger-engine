@@ -80,4 +80,20 @@ public final class StructuredLogFields {
 
     /** Total request duration in milliseconds. */
     public static final String DURATION_MS    = "durationMs";
+
+    // ── Distributed lock audit fields (set by DistributedLockService) ────────
+
+    /** Full Redis key of the distributed lock held for this operation. */
+    public static final String LOCK_KEY         = "lockKey";
+
+    /** Owner token ({instanceId}:{threadId}:{uuid}) of the current lock holder. */
+    public static final String LOCK_OWNER_TOKEN = "lockOwnerToken";
+
+    /** Monotonically increasing fencing token issued when the distributed lock was acquired. */
+    public static final String FENCING_TOKEN    = "fencingToken";
+
+    // ── Ledger audit fields (set by LedgerReversalServiceImpl) ───────────────
+
+    /** Ledger entry entity ID for the current reversal operation. */
+    public static final String LEDGER_ENTRY_ID  = "ledgerEntryId";
 }

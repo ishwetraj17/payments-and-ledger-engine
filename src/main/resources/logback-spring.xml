@@ -46,8 +46,13 @@
                 </threadName>
                 <message/>
 
-                <!-- Include all MDC keys as top-level JSON fields:
-                       requestId, requestPath, httpStatus, latencyMs -->
+                <!-- Include all MDC keys as top-level JSON fields.
+                     With micrometer-tracing-bridge-otel, MDC automatically contains:
+                       traceId, spanId        — set by OTel ObservationHandler
+                       requestId              — set by RequestIdFilter
+                       correlationId          — set by CorrelationIdFilter (aligned with traceId)
+                       merchantId, paymentIntentId, ... — set by domain services
+                -->
                 <mdc/>
 
                 <!-- Stack trace when present -->

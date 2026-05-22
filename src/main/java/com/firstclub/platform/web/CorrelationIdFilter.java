@@ -46,6 +46,15 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     /** Header name expected from the client and echoed on the response. */
     public static final String HEADER_NAME = "X-Correlation-Id";
 
+    /**
+     * W3C Trace Context header. When present, its 32-hex trace-id segment is used
+     * as the correlation ID so that the MDC field aligns with the OTel traceId
+     * injected by {@code micrometer-tracing-bridge-otel}.
+     *
+     * @see <a href="https://www.w3.org/TR/trace-context/">W3C Trace Context spec</a>
+     */
+    static final String HEADER_TRACEPARENT = "traceparent";
+
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
@@ -67,12 +76,37 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     // ── Package-visible for testing ───────────────────────────────────────────
 
     String resolveCorrelationId(HttpServletRequest request) {
+        // 1. Explicit X-Correlation-Id header takes precedence.
         String header = request.getHeader(HEADER_NAME);
         if (header != null && !header.isBlank()) {
             return header.trim();
         }
-        // Fall back to the request ID already bound by RequestIdFilter
+
+        // 2. Extract trace ID from W3C traceparent header to align correlationId
+        //    with the OTel traceId that micrometer-tracing injects into MDC.
+        //    Format: 00-{32-hex-traceId}-{16-hex-parentId}-{2-hex-flags}
+        String traceparent = request.getHeader(HEADER_TRACEPARENT);
+        if (traceparent != null && !traceparent.isBlank()) {
+            String traceId = extractTraceId(traceparent.trim());
+            if (traceId != null) {
+                return traceId;
+            }
+        }
+
+        // 3. Fall back to the request ID already bound by RequestIdFilter.
         String requestId = MDC.get(StructuredLogFields.REQUEST_ID);
         return requestId != null ? requestId : "unknown";
+    }
+
+    /**
+     * Extracts the 32-hex trace ID from a W3C traceparent header value.
+     * Returns null if the header is malformed.
+     */
+    static String extractTraceId(String traceparent) {
+        String[] parts = traceparent.split("-");
+        if (parts.length >= 3 && parts[1].length() == 32) {
+            return parts[1];
+        }
+        return null;
     }
 }

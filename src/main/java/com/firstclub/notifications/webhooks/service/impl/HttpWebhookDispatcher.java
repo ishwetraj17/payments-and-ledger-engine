@@ -2,6 +2,7 @@ package com.firstclub.notifications.webhooks.service.impl;
 
 import com.firstclub.notifications.webhooks.service.WebhookDispatcher;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -29,12 +30,23 @@ public class HttpWebhookDispatcher implements WebhookDispatcher {
     @Override
     public int dispatch(String url, String payload, String signature, String eventType, Long deliveryId) {
         try {
-            HttpRequest request = HttpRequest.newBuilder()
+            HttpRequest.Builder builder = HttpRequest.newBuilder()
                     .uri(URI.create(url))
                     .header("Content-Type", "application/json")
                     .header("X-Webhook-Signature", signature)
                     .header("X-Event-Type", eventType)
-                    .header("X-Delivery-Id", String.valueOf(deliveryId))
+                    .header("X-Delivery-Id", String.valueOf(deliveryId));
+
+            // Propagate W3C trace context on outbound webhook calls
+            String traceId = MDC.get("traceId");
+            String spanId  = MDC.get("spanId");
+            if (traceId != null && spanId != null) {
+                // traceparent format: 00-{32-hex-traceId}-{16-hex-spanId}-01
+                String traceparent = "00-" + traceId + "-" + spanId + "-01";
+                builder.header("traceparent", traceparent);
+            }
+
+            HttpRequest request = builder
                     .POST(HttpRequest.BodyPublishers.ofString(payload))
                     .timeout(TIMEOUT)
                     .build();
