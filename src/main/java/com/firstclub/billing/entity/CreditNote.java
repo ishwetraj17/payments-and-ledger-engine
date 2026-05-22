@@ -20,6 +20,11 @@ public class CreditNote {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    @Column(name = "version", nullable = false)
+    @Builder.Default
+    private Long version = 0L;
+
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
@@ -27,7 +32,7 @@ public class CreditNote {
     private String currency;
 
     /** Full credit value. */
-    @Column(nullable = false, precision = 10, scale = 2)
+    @Column(nullable = false, precision = 18, scale = 4)
     private BigDecimal amount;
 
     @Column(nullable = false, length = 255)
@@ -38,7 +43,7 @@ public class CreditNote {
     private LocalDateTime createdAt;
 
     /** Amount already consumed by applied invoices. Must be <= amount. */
-    @Column(name = "used_amount", nullable = false, precision = 10, scale = 2)
+    @Column(name = "used_amount", nullable = false, precision = 18, scale = 4)
     @Builder.Default
     private BigDecimal usedAmount = BigDecimal.ZERO;
 

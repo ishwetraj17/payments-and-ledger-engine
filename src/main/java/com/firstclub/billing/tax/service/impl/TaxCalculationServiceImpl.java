@@ -74,14 +74,14 @@ public class TaxCalculationServiceImpl implements TaxCalculationService {
 
         if (!taxExempt && taxableBase.compareTo(BigDecimal.ZERO) > 0) {
             if (intraState) {
-                cgst = taxableBase.multiply(CGST_RATE).setScale(2, RoundingMode.HALF_UP);
-                sgst = taxableBase.multiply(SGST_RATE).setScale(2, RoundingMode.HALF_UP);
+                cgst = taxableBase.multiply(CGST_RATE).setScale(4, RoundingMode.HALF_EVEN);
+                sgst = taxableBase.multiply(SGST_RATE).setScale(4, RoundingMode.HALF_EVEN);
                 taxLineDTOs.add(buildTaxLineDTO(null, InvoiceLineType.CGST,
                         "CGST @ 9% on ₹" + taxableBase.toPlainString(), cgst));
                 taxLineDTOs.add(buildTaxLineDTO(null, InvoiceLineType.SGST,
                         "SGST @ 9% on ₹" + taxableBase.toPlainString(), sgst));
             } else {
-                igst = taxableBase.multiply(IGST_RATE).setScale(2, RoundingMode.HALF_UP);
+                igst = taxableBase.multiply(IGST_RATE).setScale(4, RoundingMode.HALF_EVEN);
                 taxLineDTOs.add(buildTaxLineDTO(null, InvoiceLineType.IGST,
                         "IGST @ 18% on ₹" + taxableBase.toPlainString(), igst));
             }
@@ -141,8 +141,8 @@ public class TaxCalculationServiceImpl implements TaxCalculationService {
 
         if (!customerProfile.isTaxExempt() && taxableBase.compareTo(BigDecimal.ZERO) > 0) {
             if (intraState) {
-                BigDecimal cgst = taxableBase.multiply(CGST_RATE).setScale(2, RoundingMode.HALF_UP);
-                BigDecimal sgst = taxableBase.multiply(SGST_RATE).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal cgst = taxableBase.multiply(CGST_RATE).setScale(4, RoundingMode.HALF_EVEN);
+                BigDecimal sgst = taxableBase.multiply(SGST_RATE).setScale(4, RoundingMode.HALF_EVEN);
                 invoiceLineRepository.save(InvoiceLine.builder()
                         .invoiceId(invoiceId)
                         .lineType(InvoiceLineType.CGST)
@@ -156,7 +156,7 @@ public class TaxCalculationServiceImpl implements TaxCalculationService {
                         .amount(sgst)
                         .build());
             } else {
-                BigDecimal igst = taxableBase.multiply(IGST_RATE).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal igst = taxableBase.multiply(IGST_RATE).setScale(4, RoundingMode.HALF_EVEN);
                 invoiceLineRepository.save(InvoiceLine.builder()
                         .invoiceId(invoiceId)
                         .lineType(InvoiceLineType.IGST)

@@ -224,5 +224,100 @@ class RedisSlidingWindowRateLimiterTest {
             when(eventRepository.countBlocksLastHour()).thenReturn(7L);
             assertThat(rateLimiter.getBlocksLastHour()).isEqualTo(7L);
         }
+
+        @Test
+        @DisplayName("totalBlockCount increments on each deny")
+        void totalBlockCount_incrementsPerDeny() {
+            long resetMs = System.currentTimeMillis() + 60_000L;
+            when(redisTemplate.execute(any(RedisScript.class), anyList(), any(Object[].class)))
+                    .thenReturn(java.util.List.of(0L, 0L, resetMs));
+
+            rateLimiter.checkLimit(RateLimitPolicy.AUTH_BY_IP, "10.0.0.1");
+            rateLimiter.checkLimit(RateLimitPolicy.AUTH_BY_IP, "10.0.0.1");
+            rateLimiter.checkLimit(RateLimitPolicy.AUTH_BY_IP, "10.0.0.1");
+
+            assertThat(rateLimiter.getTotalBlockCount()).isEqualTo(3L);
+        }
+
+        @Test
+        @DisplayName("getBlocksLastHour falls back to totalBlockCount when repository throws")
+        void getBlocksLastHour_repositoryThrows_fallsBackToTotalBlockCount() {
+            long resetMs = System.currentTimeMillis() + 60_000L;
+            when(redisTemplate.execute(any(RedisScript.class), anyList(), any(Object[].class)))
+                    .thenReturn(java.util.List.of(0L, 0L, resetMs));
+            when(eventRepository.countBlocksLastHour()).thenThrow(new RuntimeException("DB error"));
+
+            rateLimiter.checkLimit(RateLimitPolicy.AUTH_BY_IP, "10.0.0.1");
+            rateLimiter.checkLimit(RateLimitPolicy.AUTH_BY_IP, "10.0.0.1");
+
+            assertThat(rateLimiter.getBlocksLastHour()).isEqualTo(2L);
+        }
+
+        @Test
+        @DisplayName("Null Lua result → permissive response")
+        void checkLimit_nullLuaResult_returnsPermissive() {
+            when(redisTemplate.execute(any(RedisScript.class), anyList(), any(Object[].class)))
+                    .thenReturn(null);
+
+            RateLimitDecision decision = rateLimiter.checkLimit(RateLimitPolicy.AUTH_BY_IP, "10.0.0.1");
+
+            assertThat(decision.allowed()).isTrue();
+        }
+
+        @Test
+        @DisplayName("Null RedisTemplate → permissive response")
+        void checkLimit_nullTemplate_returnsPermissive() {
+            when(templateProvider.getIfAvailable()).thenReturn(null);
+
+            RateLimitDecision decision = rateLimiter.checkLimit(RateLimitPolicy.AUTH_BY_IP, "10.0.0.1");
+
+            assertThat(decision.allowed()).isTrue();
+        }
+    }
+
+    // ── Key factory routing (tested via checkLimit) ───────────────────────────
+
+    @Nested
+    @DisplayName("Key factory routing for all policies")
+    class KeyRoutingTests {
+
+        @BeforeEach
+        void enableRedis() {
+            when(availabilityService.isAvailable()).thenReturn(true);
+            when(templateProvider.getIfAvailable()).thenReturn(redisTemplate);
+            long resetMs = System.currentTimeMillis() + 60_000L;
+            lenient().when(redisTemplate.execute(any(RedisScript.class), anyList(), any(Object[].class)))
+                    .thenReturn(java.util.List.of(1L, 9L, resetMs));
+        }
+
+        @Test
+        void checkLimit_authByIp_usesIpKeyFactory() {
+            rateLimiter.checkLimit(RateLimitPolicy.AUTH_BY_IP, "192.168.1.1");
+            verify(keyFactory).rateLimitAuthIpKey("192.168.1.1");
+        }
+
+        @Test
+        void checkLimit_authByEmail_usesEmailKeyFactory() {
+            rateLimiter.checkLimit(RateLimitPolicy.AUTH_BY_EMAIL, "user@test.com");
+            verify(keyFactory).rateLimitAuthEmailKey("user@test.com");
+        }
+
+        @Test
+        void checkLimit_webhookIngest_usesWebhookKeyFactory() {
+            rateLimiter.checkLimit(RateLimitPolicy.WEBHOOK_INGEST, "gateway", "1.2.3.4");
+            verify(keyFactory).rateLimitWebhookKey("gateway", "1.2.3.4");
+        }
+
+        @Test
+        void checkLimit_apiKeyGeneral_usesApiKeyKeyFactory() {
+            rateLimiter.checkLimit(RateLimitPolicy.APIKEY_GENERAL, "merch-1", "key-abc");
+            verify(keyFactory).rateLimitApiKeyKey("merch-1", "key-abc");
+        }
+
+        @Test
+        void checkLimit_missingSubject_usesUnknownFallback() {
+            rateLimiter.checkLimit(RateLimitPolicy.AUTH_BY_IP);
+            verify(keyFactory).rateLimitAuthIpKey("unknown");
+        }
     }
 }

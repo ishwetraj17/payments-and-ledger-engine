@@ -39,5 +39,6 @@ public interface MerchantMapper {
     @Mapping(target = "merchantUsers",ignore = true)
     @Mapping(target = "settings",     ignore = true)
     @Mapping(target = "status",       ignore = true)
+    @Mapping(target = "countryCode",  ignore = true)
     void updateEntityFromDTO(MerchantUpdateRequestDTO dto, @MappingTarget MerchantAccount entity);
 }

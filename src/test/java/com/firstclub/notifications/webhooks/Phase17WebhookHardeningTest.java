@@ -14,17 +14,19 @@ import com.firstclub.notifications.webhooks.service.impl.MerchantWebhookDelivery
 import com.firstclub.platform.repair.RepairAction.RepairContext;
 import com.firstclub.platform.repair.RepairActionResult;
 import com.firstclub.platform.repair.actions.WebhookDeliveryRetryAction;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -57,10 +59,20 @@ class Phase17WebhookHardeningTest {
     @Mock  MerchantWebhookEndpointRepository endpointRepository;
     @Mock  MerchantWebhookDeliveryRepository deliveryRepository;
     @Mock  WebhookDispatcher                  webhookDispatcher;
-    @Spy   ObjectMapper                        objectMapper = new ObjectMapper();
+    @Mock  PlatformTransactionManager         transactionManager;
 
-    @InjectMocks
+    ObjectMapper objectMapper = new ObjectMapper();
     MerchantWebhookDeliveryServiceImpl deliveryService;
+
+    @BeforeEach
+    void initDeliveryService() {
+        TransactionStatus txStatus = mock(TransactionStatus.class);
+        lenient().when(transactionManager.getTransaction(any())).thenReturn(txStatus);
+        deliveryService = new MerchantWebhookDeliveryServiceImpl(
+                endpointRepository, deliveryRepository, webhookDispatcher,
+                new ObjectMapper(), transactionManager, new SimpleMeterRegistry());
+        ReflectionTestUtils.invokeMethod(deliveryService, "initTx");
+    }
 
     // ── test constants ────────────────────────────────────────────────────────
 
@@ -187,6 +199,7 @@ class Phase17WebhookHardeningTest {
 
             when(deliveryRepository.findDueForProcessingWithSkipLocked(any(), anyInt()))
                     .thenReturn(List.of(delivery));
+            when(deliveryRepository.findById(DELIVERY_ID)).thenAnswer(inv -> Optional.of(delivery));
             when(endpointRepository.findById(ENDPOINT_ID)).thenReturn(Optional.of(endpoint));
             when(webhookDispatcher.dispatch(anyString(), anyString(), anyString(), anyString(), anyLong()))
                     .thenReturn(500);
@@ -212,6 +225,7 @@ class Phase17WebhookHardeningTest {
 
             when(deliveryRepository.findDueForProcessingWithSkipLocked(any(), anyInt()))
                     .thenReturn(List.of(delivery));
+            when(deliveryRepository.findById(DELIVERY_ID)).thenAnswer(inv -> Optional.of(delivery));
             when(endpointRepository.findById(ENDPOINT_ID)).thenReturn(Optional.of(endpoint));
             when(webhookDispatcher.dispatch(anyString(), anyString(), anyString(), anyString(), anyLong()))
                     .thenReturn(503);
@@ -253,6 +267,7 @@ class Phase17WebhookHardeningTest {
 
             when(deliveryRepository.findDueForProcessingWithSkipLocked(any(), anyInt()))
                     .thenReturn(List.of(delivery));
+            when(deliveryRepository.findById(DELIVERY_ID)).thenAnswer(inv -> Optional.of(delivery));
             when(endpointRepository.findById(ENDPOINT_ID)).thenReturn(Optional.of(endpoint));
             when(webhookDispatcher.dispatch(anyString(), anyString(), anyString(), anyString(), anyLong()))
                     .thenReturn(200);
@@ -268,7 +283,7 @@ class Phase17WebhookHardeningTest {
         }
 
         @Test
-        @DisplayName("Already auto-disabled previously → threshold not re-applied (autoDisabledAt preserved)")
+        @DisplayName("Already auto-disabled previously → dispatch skipped, endpoint not re-saved")
         void dispatch_alreadyAutoDisabled_noDoubleDisable() {
             MerchantWebhookDelivery delivery = pendingDelivery(PENDING);
             MerchantWebhookEndpoint endpoint = activeEndpoint();
@@ -278,20 +293,17 @@ class Phase17WebhookHardeningTest {
 
             when(deliveryRepository.findDueForProcessingWithSkipLocked(any(), anyInt()))
                     .thenReturn(List.of(delivery));
+            when(deliveryRepository.findById(DELIVERY_ID)).thenAnswer(inv -> Optional.of(delivery));
             when(endpointRepository.findById(ENDPOINT_ID)).thenReturn(Optional.of(endpoint));
-            when(webhookDispatcher.dispatch(anyString(), anyString(), anyString(), anyString(), anyLong()))
-                    .thenReturn(500);
             when(deliveryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
             when(endpointRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-            when(deliveryRepository.countByEndpointIdAndStatus(any(), any())).thenReturn(0L);
 
             deliveryService.retryDueDeliveries();
 
-            ArgumentCaptor<MerchantWebhookEndpoint> epCap =
-                    ArgumentCaptor.forClass(MerchantWebhookEndpoint.class);
-            verify(endpointRepository).save(epCap.capture());
-            // autoDisabledAt must not be overwritten with a newer timestamp
-            assertThat(epCap.getValue().getAutoDisabledAt()).isEqualTo(firstDisable);
+            // endpoint has autoDisabledAt set → treated as inactive; dispatch is skipped entirely
+            verify(webhookDispatcher, never()).dispatch(anyString(), anyString(), anyString(), anyString(), anyLong());
+            // endpoint must not be re-saved (autoDisabledAt is already correct)
+            verify(endpointRepository, never()).save(any());
         }
     }
 

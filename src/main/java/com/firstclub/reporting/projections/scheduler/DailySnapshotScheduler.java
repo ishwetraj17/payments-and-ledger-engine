@@ -1,5 +1,7 @@
 package com.firstclub.reporting.projections.scheduler;
 
+import com.firstclub.platform.datasource.WorkloadBound;
+import com.firstclub.platform.datasource.WorkloadType;
 import com.firstclub.platform.scheduler.PrimaryOnlySchedulerGuard;
 import com.firstclub.platform.scheduler.lock.SchedulerLockService;
 import com.firstclub.reporting.projections.service.LedgerSnapshotService;
@@ -48,6 +50,7 @@ public class DailySnapshotScheduler {
      */
     @Scheduled(cron = "${projections.snapshot.scheduler.cron:0 0 1 * * *}")
     @Transactional
+    @WorkloadBound(WorkloadType.SCHEDULER)
     public void runDailySnapshot() {
         if (!primaryOnlySchedulerGuard.canRunScheduler(SCHEDULER_NAME)) {
             return;

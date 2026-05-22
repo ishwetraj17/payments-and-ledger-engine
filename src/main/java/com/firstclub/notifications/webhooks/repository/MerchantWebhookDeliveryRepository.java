@@ -4,6 +4,7 @@ import com.firstclub.notifications.webhooks.entity.MerchantWebhookDelivery;
 import com.firstclub.notifications.webhooks.entity.MerchantWebhookDeliveryStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -51,6 +52,14 @@ public interface MerchantWebhookDeliveryRepository extends JpaRepository<Merchan
     long countByStatus(MerchantWebhookDeliveryStatus status);
 
     /**
+     * Returns IDs of deliveries in the given status, bounded by the page size.
+     * Used by {@link com.firstclub.notifications.webhooks.dlq.scheduler.WebhookDlqPoller}
+     * to avoid loading full entities during DLQ ingestion sweeps.
+     */
+    @Query("SELECT d.id FROM MerchantWebhookDelivery d WHERE d.status = :status ORDER BY d.createdAt ASC")
+    List<Long> findIdsByStatus(@Param("status") MerchantWebhookDeliveryStatus status, Pageable pageable);
+
+    /**
      * Returns the most recent DELIVERED delivery matching the given fingerprint,
      * if one exists.  Used by the idempotent enqueue guard to skip re-delivery
      * of an already-delivered (endpoint, eventType, payload) combination.
@@ -88,22 +97,16 @@ public interface MerchantWebhookDeliveryRepository extends JpaRepository<Merchan
     /**
      * Atomically claims a batch of due webhook deliveries using {@code FOR UPDATE SKIP LOCKED}.
      *
-     * <p><b>Guard:</b> BusinessLockScope.WEBHOOK_DELIVERY_PROCESSING
-     * <p>Using {@code SKIP LOCKED} ensures that when two scheduler pods both attempt to
-     * process deliveries simultaneously, each pod gets a disjoint set.  This closes the
-     * double-dispatch race that was present when {@link #findDueDeliveries} (plain SELECT)
-     * was used as the polling query.
-     *
-     * <p>The {@code LIMIT :limit} cap prevents a single worker from holding too many
-     * row locks in a long-running transaction.
-     *
-     * <p><b>Note:</b> This is a native query because JPQL does not support
-     * {@code FOR UPDATE SKIP LOCKED}.
+     * <p>The {@code processing_started_at IS NULL} predicate ensures rows that are
+     * currently being dispatched (claim committed, outcome not yet persisted) are not
+     * re-claimed by another pod.  Stale claims are reset by
+     * {@link #resetStaleProcessingClaims} before this query is called each run.
      */
     @Query(value = """
             SELECT * FROM merchant_webhook_deliveries
             WHERE status IN ('PENDING', 'FAILED')
               AND (next_attempt_at IS NULL OR next_attempt_at <= :now)
+              AND processing_started_at IS NULL
             ORDER BY next_attempt_at NULLS FIRST
             LIMIT :limit
             FOR UPDATE SKIP LOCKED
@@ -111,4 +114,23 @@ public interface MerchantWebhookDeliveryRepository extends JpaRepository<Merchan
     List<MerchantWebhookDelivery> findDueForProcessingWithSkipLocked(
             @Param("now") LocalDateTime now,
             @Param("limit") int limit);
+
+    /**
+     * Resets the processing lease on deliveries whose claim has gone stale (pod crash
+     * before the outcome transaction ran).  Called at the start of each scheduler
+     * execution before the SKIP LOCKED claim so those rows become eligible again.
+     *
+     * @param staleAfter rows with {@code processing_started_at} older than this are reset
+     * @return number of rows reset
+     */
+    @Modifying
+    @Query(value = """
+            UPDATE merchant_webhook_deliveries
+               SET processing_started_at = NULL,
+                   processing_owner      = NULL
+             WHERE processing_started_at IS NOT NULL
+               AND processing_started_at < :staleAfter
+               AND status IN ('PENDING', 'FAILED')
+            """, nativeQuery = true)
+    int resetStaleProcessingClaims(@Param("staleAfter") LocalDateTime staleAfter);
 }

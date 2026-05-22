@@ -20,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
@@ -153,7 +154,7 @@ public class InvoiceService {
      * @param invoiceId target invoice (must be OPEN)
      * @return the updated invoice DTO after credit application
      */
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public InvoiceDTO applyAvailableCredits(Long userId, Long invoiceId) {
         Invoice invoice = fetchOpenInvoice(invoiceId);
         invoice = applyAvailableCredits(userId, invoice);
@@ -243,7 +244,9 @@ public class InvoiceService {
             return invoice;
         }
 
-        List<CreditNote> credits = creditNoteRepository.findAvailableByUserId(userId);
+        // SELECT … FOR UPDATE: locks each credit note row so concurrent calls cannot
+        // both read the same available balance and double-apply the same credit.
+        List<CreditNote> credits = creditNoteRepository.findAvailableByUserIdForUpdate(userId);
         for (CreditNote credit : credits) {
             if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
                 break;

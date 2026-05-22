@@ -12,13 +12,21 @@ import com.firstclub.notifications.webhooks.repository.MerchantWebhookDeliveryRe
 import com.firstclub.notifications.webhooks.repository.MerchantWebhookEndpointRepository;
 import com.firstclub.notifications.webhooks.service.MerchantWebhookDeliveryService;
 import com.firstclub.notifications.webhooks.service.WebhookDispatcher;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -27,6 +35,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,7 +54,7 @@ import java.util.UUID;
  * <h3>Auto-disable: two independent mechanisms</h3>
  * <ol>
  *   <li><b>Consecutive-failure threshold</b> ({@link #CONSECUTIVE_FAILURE_THRESHOLD}):
- *       incremented on every failed {@link #dispatchOne} call; reset to 0 on any 2xx.
+ *       incremented on every failed dispatch call; reset to 0 on any 2xx.
  *       When the counter reaches the threshold, {@code autoDisabledAt} is set and
  *       {@code active} becomes false immediately.</li>
  *   <li><b>GAVE_UP accumulation</b> ({@link #DISABLE_AFTER_GAVE_UP}):
@@ -83,10 +93,42 @@ public class MerchantWebhookDeliveryServiceImpl implements MerchantWebhookDelive
     /** Synthetic event type sent by {@link #pingEndpoint}. */
     public static final String PING_EVENT_TYPE = "webhook.ping";
 
+    /** A claim older than this is treated as a stale pod crash and is reset. */
+    private static final int STALE_CLAIM_MINUTES = 15;
+
+    @Value("${app.webhook.delivery.batch-size:100}")
+    int deliveryBatchSize = 100;
+
     private final MerchantWebhookEndpointRepository endpointRepository;
     private final MerchantWebhookDeliveryRepository deliveryRepository;
     private final WebhookDispatcher                  webhookDispatcher;
     private final ObjectMapper                        objectMapper;
+    private final PlatformTransactionManager          transactionManager;
+    private final MeterRegistry                       meterRegistry;
+
+    private TransactionTemplate claimTx;
+    private TransactionTemplate persistTx;
+    private TransactionTemplate staleResetTx;
+
+    @PostConstruct
+    void initTx() {
+        claimTx = new TransactionTemplate(transactionManager);
+        persistTx = new TransactionTemplate(transactionManager);
+        staleResetTx = new TransactionTemplate(transactionManager);
+        staleResetTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    /** Snapshot of data needed for HTTP dispatch — captured inside the claim transaction. */
+    private record DispatchCtx(
+            Long deliveryId,
+            int attemptCount,
+            Long endpointId,
+            boolean endpointActive,
+            String url,
+            String payload,
+            String signature,
+            String eventType
+    ) {}
 
     // ── enqueueDeliveryForMerchantEvent ───────────────────────────────────────
 
@@ -148,31 +190,127 @@ public class MerchantWebhookDeliveryServiceImpl implements MerchantWebhookDelive
     /**
      * Claims and processes due webhook deliveries.
      *
-     * <p><b>Concurrency guard:</b> {@code FOR UPDATE SKIP LOCKED} ensures that
-     * concurrent scheduler pods each receive a disjoint set of deliveries,
-     * preventing double-dispatch of the same delivery.
+     * <p>Execution is split across three phases so no DB connection is held during
+     * the HTTP dispatch call:
+     * <ol>
+     *   <li><b>Stale reset</b> (REQUIRES_NEW tx): clears {@code processing_started_at}
+     *       on deliveries whose claim is older than {@value #STALE_CLAIM_MINUTES} minutes,
+     *       making them eligible for re-claim.</li>
+     *   <li><b>Claim</b> (REQUIRED tx, very short): {@code FOR UPDATE SKIP LOCKED} claim,
+     *       stamps {@code processingStartedAt}/{@code processingOwner}, increments
+     *       {@code attemptCount}, snapshots dispatch data, commits.  SKIP LOCKED row-locks
+     *       are released on commit; the {@code processing_started_at IS NULL} filter in the
+     *       claim query prevents other pods from reclaiming these rows.</li>
+     *   <li><b>HTTP dispatch + persist</b> (no tx during HTTP; REQUIRED tx for persist):
+     *       per-delivery HTTP call outside any connection lease, followed by a short
+     *       transaction that writes the outcome.</li>
+     * </ol>
      *
-     * <p>Processing visibility: each claimed delivery has
-     * {@code processingStartedAt} and {@code processingOwner} stamped before
-     * the HTTP call and cleared on completion.
+     * <p>Maximum connection hold per delivery ≈ claim-tx + persist-tx (milliseconds each),
+     * regardless of merchant endpoint latency.
      */
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void retryDueDeliveries() {
-        List<MerchantWebhookDelivery> due = deliveryRepository
-                .findDueForProcessingWithSkipLocked(LocalDateTime.now(), 100);
-        if (due.isEmpty()) {
+        // Phase 0: reset stale claims from crashed pods
+        LocalDateTime staleAfter = LocalDateTime.now().minus(STALE_CLAIM_MINUTES, ChronoUnit.MINUTES);
+        staleResetTx.executeWithoutResult(s -> {
+            int reset = deliveryRepository.resetStaleProcessingClaims(staleAfter);
+            if (reset > 0) {
+                log.warn("Reset {} stale processing claim(s) older than {} minutes", reset, STALE_CLAIM_MINUTES);
+            }
+        });
+
+        // Phase 1: claim batch in a short transaction — SKIP LOCKED + stamp
+        List<DispatchCtx> batch = claimTx.execute(s -> {
+            LocalDateTime now = LocalDateTime.now();
+            List<MerchantWebhookDelivery> due = deliveryRepository.findDueForProcessingWithSkipLocked(now, deliveryBatchSize);
+            if (due.isEmpty()) {
+                return List.of();
+            }
+            String owner = processingOwner();
+            List<DispatchCtx> ctxs = new ArrayList<>(due.size());
+            for (MerchantWebhookDelivery d : due) {
+                MerchantWebhookEndpoint ep = endpointRepository.findById(d.getEndpointId()).orElse(null);
+                d.setProcessingStartedAt(now);
+                d.setProcessingOwner(owner);
+                d.setAttemptCount(d.getAttemptCount() + 1);
+                deliveryRepository.save(d);
+                ctxs.add(new DispatchCtx(
+                        d.getId(), d.getAttemptCount(),
+                        ep != null ? ep.getId() : null,
+                        ep != null && ep.isActive() && ep.getAutoDisabledAt() == null,
+                        ep != null ? ep.getUrl() : null,
+                        d.getPayload(), d.getSignature(), d.getEventType()));
+            }
+            return ctxs;
+        });
+        if (batch == null || batch.isEmpty()) {
             return;
         }
-        log.info("Processing {} due webhook deliveries [SKIP LOCKED batch]", due.size());
-        for (MerchantWebhookDelivery delivery : due) {
-            try {
-                dispatchOne(delivery);
-            } catch (Exception e) {
-                log.error("Unexpected error dispatching delivery {}: {}", delivery.getId(), e.getMessage(), e);
-                handleFailure(delivery, null, "Unexpected error: " + e.getMessage());
+        log.info("Processing {} due webhook deliveries [SKIP LOCKED batch]", batch.size());
+        Timer.Sample batchTimer = Timer.start(meterRegistry);
+        int dispatched = 0;
+
+        // Phase 2+3: dispatch HTTP (no connection held) then persist outcome
+        for (DispatchCtx ctx : batch) {
+            if (!ctx.endpointActive()) {
+                persistTx.executeWithoutResult(s -> {
+                    MerchantWebhookDelivery d = deliveryRepository.findById(ctx.deliveryId()).orElse(null);
+                    if (d != null) {
+                        d.setStatus(MerchantWebhookDeliveryStatus.GAVE_UP);
+                        d.setLastError("Endpoint not found or disabled");
+                        d.setNextAttemptAt(null);
+                        d.setProcessingStartedAt(null);
+                        d.setProcessingOwner(null);
+                        deliveryRepository.save(d);
+                    }
+                });
+                continue;
             }
+            // HTTP dispatch — no JDBC connection held
+            int statusCode;
+            try {
+                statusCode = webhookDispatcher.dispatch(
+                        ctx.url(), ctx.payload(), ctx.signature(), ctx.eventType(), ctx.deliveryId());
+            } catch (Exception e) {
+                log.error("Unexpected error dispatching delivery {}: {}", ctx.deliveryId(), e.getMessage(), e);
+                statusCode = -1;
+            }
+            final int finalStatusCode = statusCode;
+            // Persist outcome in its own transaction
+            persistTx.executeWithoutResult(s -> {
+                MerchantWebhookDelivery d = deliveryRepository.findById(ctx.deliveryId()).orElse(null);
+                if (d == null) return;
+                d.setLastResponseCode(finalStatusCode > 0 ? finalStatusCode : null);
+                if (finalStatusCode >= 200 && finalStatusCode < 300) {
+                    d.setStatus(MerchantWebhookDeliveryStatus.DELIVERED);
+                    d.setNextAttemptAt(null);
+                    d.setProcessingStartedAt(null);
+                    d.setProcessingOwner(null);
+                    deliveryRepository.save(d);
+                    log.info("Webhook delivery {} → DELIVERED (HTTP {})", d.getId(), finalStatusCode);
+                    // Reset consecutive-failure counter if needed
+                    if (ctx.endpointId() != null) {
+                        endpointRepository.findById(ctx.endpointId()).ifPresent(ep -> {
+                            if (ep.getConsecutiveFailures() > 0) {
+                                ep.setConsecutiveFailures(0);
+                                endpointRepository.save(ep);
+                            }
+                        });
+                    }
+                } else {
+                    String error = finalStatusCode > 0 ? "HTTP " + finalStatusCode : "Connection failure";
+                    handleFailure(d, finalStatusCode > 0 ? finalStatusCode : null, error);
+                    if (ctx.endpointId() != null) {
+                        endpointRepository.findById(ctx.endpointId()).ifPresent(this::incrementConsecutiveFailures);
+                    }
+                }
+            });
+            dispatched++;
         }
+        batchTimer.stop(meterRegistry.timer("scheduler.batch.duration", "scheduler", "webhook-delivery"));
+        meterRegistry.counter("scheduler.batch.items", "scheduler", "webhook-delivery").increment(dispatched);
     }
 
     // ── listDeliveriesForMerchant ─────────────────────────────────────────────
@@ -272,21 +410,6 @@ public class MerchantWebhookDeliveryServiceImpl implements MerchantWebhookDelive
     }
 
     // ── Internal ──────────────────────────────────────────────────────────────
-
-    private void dispatchOne(MerchantWebhookDelivery delivery) {
-        MerchantWebhookEndpoint endpoint = endpointRepository.findById(delivery.getEndpointId())
-                .orElse(null);
-        if (endpoint == null || !endpoint.isActive()) {
-            delivery.setStatus(MerchantWebhookDeliveryStatus.GAVE_UP);
-            delivery.setLastError("Endpoint not found or disabled");
-            delivery.setNextAttemptAt(null);
-            delivery.setProcessingStartedAt(null);
-            delivery.setProcessingOwner(null);
-            deliveryRepository.save(delivery);
-            return;
-        }
-        dispatchWithEndpoint(delivery, endpoint, true);
-    }
 
     /** Ping variant: uses the already-loaded endpoint; does not alter consecutive-failure counters. */
     private void dispatchOnePing(MerchantWebhookDelivery delivery, MerchantWebhookEndpoint endpoint) {

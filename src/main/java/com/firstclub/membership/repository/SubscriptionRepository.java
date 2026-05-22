@@ -99,6 +99,24 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
     List<Subscription> findDueForRenewal(@Param("now") LocalDateTime now);
 
     /**
+     * Keyset-cursor variant of {@link #findDueForRenewal}: returns up to {@code pageable.pageSize}
+     * subscriptions with {@code id > afterId}, ordered by id ascending. Avoids OFFSET drift on
+     * large tables — callers advance the cursor by passing the last returned id each iteration.
+     *
+     * @param now     current timestamp
+     * @param afterId exclusive lower-bound id cursor (pass 0 for the first page)
+     * @param pageable page size (page number is ignored; always fetches from cursor)
+     * @return next page of eligible subscriptions
+     */
+    @Query("SELECT s FROM Subscription s WHERE s.nextRenewalAt IS NOT NULL " +
+           "AND s.nextRenewalAt <= :now AND s.status = 'ACTIVE' AND s.id > :afterId " +
+           "ORDER BY s.id ASC")
+    List<Subscription> findDueForRenewalAfterId(
+            @Param("now") LocalDateTime now,
+            @Param("afterId") Long afterId,
+            Pageable pageable);
+
+    /**
      * Check if user has any active subscriptions
      */
     @Query("SELECT COUNT(s) > 0 FROM Subscription s WHERE s.user = :user " +

@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -40,7 +41,7 @@ public class LedgerService {
     // Write — post a double-entry set
     // -------------------------------------------------------------------------
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public LedgerEntry postEntry(LedgerEntryType entryType,
                                  LedgerReferenceType referenceType,
                                  Long referenceId,
@@ -77,7 +78,7 @@ public class LedgerService {
      * @param reason        mandatory reversal explanation
      * @param postedByUserId optional operator id
      */
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public LedgerEntry postReversalEntry(LedgerEntry original,
                                          List<LedgerLineRequest> flippedLines,
                                          String reason,

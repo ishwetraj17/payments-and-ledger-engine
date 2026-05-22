@@ -683,7 +683,7 @@ public class MembershipServiceImpl implements MembershipService, SeedingService 
     }
     
     @Override
-    @Transactional(timeout = 300)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void processRenewals() {
         log.info("Processing subscription renewals...");
 

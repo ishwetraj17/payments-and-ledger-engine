@@ -30,4 +30,22 @@ public interface LedgerLineRepository extends JpaRepository<LedgerLine, Long> {
      *  (foreign-key orphan check — defence-in-depth after Phase 10 immutability). */
     @Query("SELECT l FROM LedgerLine l WHERE l.entryId NOT IN (SELECT e.id FROM LedgerEntry e)")
     List<LedgerLine> findOrphans();
+
+    // ── Phase 3: snapshot-aware balance queries ────────────────────────────────
+
+    /**
+     * Sums debit or credit amounts for lines with entry_id > afterEntryId.
+     * Used to compute the incremental balance delta on top of a snapshot.
+     */
+    @Query("SELECT COALESCE(SUM(l.amount), 0) FROM LedgerLine l WHERE l.accountId = :accountId AND l.direction = :direction AND l.entryId > :afterEntryId")
+    BigDecimal sumByAccountIdAndDirectionAfterEntry(@Param("accountId") Long accountId,
+                                                    @Param("direction") LineDirection direction,
+                                                    @Param("afterEntryId") Long afterEntryId);
+
+    /**
+     * Returns the maximum entry_id for lines belonging to the given account.
+     * Used to record the snapshot's high-water mark.
+     */
+    @Query("SELECT MAX(l.entryId) FROM LedgerLine l WHERE l.accountId = :accountId")
+    java.util.Optional<Long> findMaxEntryIdByAccountId(@Param("accountId") Long accountId);
 }

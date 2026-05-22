@@ -136,7 +136,7 @@ class InvoiceServiceMutationTest {
         when(invoiceLineRepository.save(any(InvoiceLine.class))).thenAnswer(i -> i.getArgument(0));
         when(invoiceTotalService.recomputeTotals(any(Invoice.class))).thenAnswer(i -> i.getArgument(0));
         when(invoiceLineRepository.findByInvoiceId(anyLong())).thenReturn(List.of());
-        when(creditNoteRepository.findAvailableByUserId(anyLong())).thenReturn(List.of());
+        when(creditNoteRepository.findAvailableByUserIdForUpdate(anyLong())).thenReturn(List.of());
     }
 
     // =========================================================================
@@ -520,7 +520,7 @@ class InvoiceServiceMutationTest {
             InvoiceDTO dto = invoiceService.applyAvailableCredits(10L, 1L);
 
             // No credit notes should be queried since totalAmount is zero
-            verify(creditNoteRepository, never()).findAvailableByUserId(anyLong());
+            verify(creditNoteRepository, never()).findAvailableByUserIdForUpdate(anyLong());
         }
 
         /**
@@ -537,7 +537,7 @@ class InvoiceServiceMutationTest {
             when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
 
             CreditNote cn = credit(1L, "1000.00", "0.00");
-            when(creditNoteRepository.findAvailableByUserId(10L)).thenReturn(List.of(cn));
+            when(creditNoteRepository.findAvailableByUserIdForUpdate(10L)).thenReturn(List.of(cn));
             when(creditNoteRepository.save(any())).thenAnswer(i -> i.getArgument(0));
             when(invoiceLineRepository.save(any())).thenAnswer(i -> i.getArgument(0));
             when(invoiceTotalService.recomputeTotals(any())).thenAnswer(i -> i.getArgument(0));
@@ -565,7 +565,7 @@ class InvoiceServiceMutationTest {
 
             CreditNote cn1 = credit(1L, "300.00", "0.00");
             CreditNote cn2 = credit(2L, "200.00", "0.00");
-            when(creditNoteRepository.findAvailableByUserId(10L)).thenReturn(List.of(cn1, cn2));
+            when(creditNoteRepository.findAvailableByUserIdForUpdate(10L)).thenReturn(List.of(cn1, cn2));
             when(creditNoteRepository.save(any())).thenAnswer(i -> i.getArgument(0));
             when(invoiceLineRepository.save(any())).thenAnswer(i -> i.getArgument(0));
             when(invoiceTotalService.recomputeTotals(any())).thenAnswer(i -> i.getArgument(0));
@@ -713,7 +713,7 @@ class InvoiceServiceMutationTest {
         void apply_returnsNonNullDto() {
             Invoice invoice = openInvoice(1L);
             when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
-            when(creditNoteRepository.findAvailableByUserId(10L)).thenReturn(List.of());
+            when(creditNoteRepository.findAvailableByUserIdForUpdate(10L)).thenReturn(List.of());
             when(invoiceTotalService.recomputeTotals(any())).thenAnswer(i -> i.getArgument(0));
             when(invoiceLineRepository.findByInvoiceId(anyLong())).thenReturn(List.of());
 

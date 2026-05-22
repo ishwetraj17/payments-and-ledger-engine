@@ -1,6 +1,8 @@
 package com.firstclub.membership.exception;
 
 import com.firstclub.platform.logging.StructuredLogFields;
+import com.firstclub.platform.metrics.FinancialIntegrityMetrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.*;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
@@ -22,7 +24,7 @@ class GlobalExceptionHandlerTest {
 
     @BeforeEach
     void setUp() {
-        handler = new GlobalExceptionHandler();
+        handler = new GlobalExceptionHandler(new FinancialIntegrityMetrics(new SimpleMeterRegistry()));
         MDC.clear();
         MockHttpServletRequest request = new MockHttpServletRequest();
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));

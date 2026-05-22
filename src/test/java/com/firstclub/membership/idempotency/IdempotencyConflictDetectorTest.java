@@ -185,4 +185,48 @@ class IdempotencyConflictDetectorTest {
             assertThat(result.get().message()).containsIgnoringCase("process");
         }
     }
+
+    // ── Permanent failure ─────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("PERMANENT_FAILURE — FAILED_FINAL blocks key reuse")
+    class PermanentFailure {
+
+        @Test
+        @DisplayName("FAILED_FINAL → PERMANENT_FAILURE conflict (must not fall through to re-execution)")
+        void failedFinal_returnsPermanentFailure() {
+            IdempotencyKeyEntity record = IdempotencyKeyEntity.builder()
+                    .key("merchant1:key1")
+                    .idempotencyKey("key1")
+                    .requestHash(HASH)
+                    .endpointSignature(ENDPOINT)
+                    .status(IdempotencyStatus.FAILED_FINAL)
+                    .expiresAt(LocalDateTime.now().plusHours(1))
+                    .build();
+
+            Optional<ConflictResult> result = detector.detect(HASH, ENDPOINT, record);
+
+            assertThat(result).isPresent();
+            assertThat(result.get().kind()).isEqualTo(ConflictKind.PERMANENT_FAILURE);
+            assertThat(result.get().message()).containsIgnoringCase("new Idempotency-Key");
+        }
+
+        @Test
+        @DisplayName("FAILED_FINAL is checked after body/endpoint — endpoint mismatch still wins")
+        void failedFinal_endpointMismatchTakesPrecedence() {
+            IdempotencyKeyEntity record = IdempotencyKeyEntity.builder()
+                    .key("merchant1:key1")
+                    .idempotencyKey("key1")
+                    .requestHash(HASH)
+                    .endpointSignature("POST:/api/v2/other")
+                    .status(IdempotencyStatus.FAILED_FINAL)
+                    .expiresAt(LocalDateTime.now().plusHours(1))
+                    .build();
+
+            Optional<ConflictResult> result = detector.detect(HASH, ENDPOINT, record);
+
+            assertThat(result).isPresent();
+            assertThat(result.get().kind()).isEqualTo(ConflictKind.ENDPOINT_MISMATCH);
+        }
+    }
 }

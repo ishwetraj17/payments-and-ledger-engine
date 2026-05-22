@@ -2,6 +2,8 @@ package com.firstclub.ledger.revenue.scheduler;
 
 import com.firstclub.ledger.revenue.dto.RevenueRecognitionRunResponseDTO;
 import com.firstclub.ledger.revenue.service.RevenueRecognitionPostingService;
+import com.firstclub.platform.datasource.WorkloadBound;
+import com.firstclub.platform.datasource.WorkloadType;
 import com.firstclub.platform.scheduler.PrimaryOnlySchedulerGuard;
 import com.firstclub.platform.scheduler.lock.SchedulerLockService;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +40,7 @@ public class RevenueRecognitionScheduler {
 
     @Scheduled(cron = "${revenue.recognition.scheduler.cron:0 0 1 * * *}")
     @Transactional
+    @WorkloadBound(WorkloadType.SCHEDULER)
     public void runDailyRecognition() {
         if (!primaryOnlySchedulerGuard.canRunScheduler(SCHEDULER_NAME)) {
             return;

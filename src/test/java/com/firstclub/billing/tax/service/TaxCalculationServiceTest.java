@@ -262,7 +262,7 @@ class TaxCalculationServiceTest {
     // ── rounding: HALF_UP ─────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("getTaxBreakdown: rounding HALF_UP applied on fractional taxable base")
+    @DisplayName("getTaxBreakdown: HALF_EVEN scale-4 rounding on fractional taxable base")
     void taxBreakdown_fractionalBase_halfUpRounding() {
         InvoiceLine oddLine = InvoiceLine.builder()
                 .id(12L).invoiceId(INVOICE_ID)
@@ -281,8 +281,8 @@ class TaxCalculationServiceTest {
 
         InvoiceTaxBreakdownDTO dto = service.getTaxBreakdown(MERCHANT_ID, INVOICE_ID, CUSTOMER_ID);
 
-        // 9% of 333.33 = 29.9997  → HALF_UP → 30.00
-        assertThat(dto.getCgst()).isEqualByComparingTo(new BigDecimal("30.00"));
-        assertThat(dto.getSgst()).isEqualByComparingTo(new BigDecimal("30.00"));
+        // 9% of 333.33 = 29.9997  → HALF_EVEN at scale 4 → 29.9997 (exact, no rounding needed)
+        assertThat(dto.getCgst()).isEqualByComparingTo(new BigDecimal("29.9997"));
+        assertThat(dto.getSgst()).isEqualByComparingTo(new BigDecimal("29.9997"));
     }
 }

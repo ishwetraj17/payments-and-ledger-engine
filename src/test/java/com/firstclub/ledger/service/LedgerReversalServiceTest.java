@@ -10,6 +10,7 @@ import com.firstclub.ledger.repository.LedgerEntryRepository;
 import com.firstclub.ledger.repository.LedgerLineRepository;
 import com.firstclub.ledger.reversal.LedgerReversalServiceImpl;
 import com.firstclub.membership.exception.MembershipException;
+import com.firstclub.platform.metrics.FinancialIntegrityMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.*;
@@ -82,15 +83,22 @@ class LedgerReversalServiceTest {
     @DisplayName("LedgerReversalServiceImpl")
     class ReversalServiceTests {
 
-        @Mock private LedgerEntryRepository   entryRepository;
-        @Mock private LedgerLineRepository    lineRepository;
-        @Mock private LedgerAccountRepository accountRepository;
-        @Mock private LedgerPostingPolicy     postingPolicy;
-        @Mock private LedgerEntryFactory      entryFactory;
-        @Mock private LedgerService           ledgerService;
+        @Mock private LedgerEntryRepository      entryRepository;
+        @Mock private LedgerLineRepository       lineRepository;
+        @Mock private LedgerAccountRepository    accountRepository;
+        @Mock private LedgerPostingPolicy        postingPolicy;
+        @Mock private LedgerEntryFactory         entryFactory;
+        @Mock private LedgerService              ledgerService;
+        @Mock private FinancialIntegrityMetrics  integrityMetrics;
 
         @InjectMocks
         private LedgerReversalServiceImpl reversalService;
+
+        @org.junit.jupiter.api.BeforeEach
+        void stubIntegrityMetrics() {
+            Counter noopCounter = mock(Counter.class);
+            lenient().when(integrityMetrics.getReversalConflict()).thenReturn(noopCounter);
+        }
 
         @Test
         @DisplayName("reverse_success: posts REVERSAL entry with flipped lines, returns saved reversal")
@@ -109,7 +117,7 @@ class LedgerReversalServiceTest {
             LedgerEntry savedReversal = LedgerEntry.builder().id(99L)
                     .entryType(LedgerEntryType.REVERSAL).reversalOfEntryId(42L).build();
 
-            when(entryRepository.findById(42L)).thenReturn(Optional.of(original));
+            when(entryRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(original));
             when(entryRepository.existsByReversalOfEntryId(42L)).thenReturn(false);
             when(lineRepository.findByEntryId(42L)).thenReturn(lines);
             when(accountRepository.findById(1L)).thenReturn(Optional.of(pgClearingAccount()));
@@ -139,7 +147,7 @@ class LedgerReversalServiceTest {
             LedgerEntry savedReversal = LedgerEntry.builder().id(20L)
                     .entryType(LedgerEntryType.REVERSAL).build();
 
-            when(entryRepository.findById(10L)).thenReturn(Optional.of(original));
+            when(entryRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(original));
             when(entryRepository.existsByReversalOfEntryId(10L)).thenReturn(false);
             when(lineRepository.findByEntryId(10L)).thenReturn(lines);
             when(accountRepository.findById(1L)).thenReturn(Optional.of(pgClearingAccount()));
@@ -155,7 +163,7 @@ class LedgerReversalServiceTest {
         @Test
         @DisplayName("reverse_entryNotFound: throws LEDGER_ENTRY_NOT_FOUND 404")
         void reverse_entryNotFound_throwsNotFound() {
-            when(entryRepository.findById(999L)).thenReturn(Optional.empty());
+            when(entryRepository.findByIdForUpdate(999L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> reversalService.reverse(999L, "reason", null))
                     .isInstanceOf(MembershipException.class)
@@ -173,7 +181,7 @@ class LedgerReversalServiceTest {
         @DisplayName("reverse_alreadyReversed: existsByReversalOfEntryId=true → postingPolicy throws REVERSAL_ALREADY_EXISTS")
         void reverse_alreadyReversed_throwsConflict() {
             LedgerEntry original = paymentCapturedEntry(42L);
-            when(entryRepository.findById(42L)).thenReturn(Optional.of(original));
+            when(entryRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(original));
             when(entryRepository.existsByReversalOfEntryId(42L)).thenReturn(true);
             doThrow(new MembershipException("already reversed", "REVERSAL_ALREADY_EXISTS", HttpStatus.CONFLICT))
                     .when(postingPolicy).validateReversal(any(), any(), eq(true));
@@ -194,7 +202,7 @@ class LedgerReversalServiceTest {
                     .referenceType(LedgerReferenceType.PAYMENT).referenceId(1L)
                     .currency("INR").build();
 
-            when(entryRepository.findById(42L)).thenReturn(Optional.of(reversalEntry));
+            when(entryRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(reversalEntry));
             when(entryRepository.existsByReversalOfEntryId(42L)).thenReturn(false);
             doThrow(new MembershipException("cannot reverse reversal",
                             "CANNOT_REVERSE_REVERSAL", HttpStatus.UNPROCESSABLE_ENTITY))
@@ -210,7 +218,7 @@ class LedgerReversalServiceTest {
         @DisplayName("reverse_emptyOriginalLines: throws LEDGER_ENTRY_HAS_NO_LINES 500")
         void reverse_emptyOriginalLines_throwsInternalError() {
             LedgerEntry original = paymentCapturedEntry(42L);
-            when(entryRepository.findById(42L)).thenReturn(Optional.of(original));
+            when(entryRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(original));
             when(entryRepository.existsByReversalOfEntryId(42L)).thenReturn(false);
             when(lineRepository.findByEntryId(42L)).thenReturn(List.of());
 
@@ -229,7 +237,7 @@ class LedgerReversalServiceTest {
         @DisplayName("reverse_missingAccount: propagates LEDGER_ACCOUNT_NOT_FOUND from accountRepository")
         void reverse_missingAccount_throwsAccountNotFound() {
             LedgerEntry original = paymentCapturedEntry(42L);
-            when(entryRepository.findById(42L)).thenReturn(Optional.of(original));
+            when(entryRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(original));
             when(entryRepository.existsByReversalOfEntryId(42L)).thenReturn(false);
             when(lineRepository.findByEntryId(42L)).thenReturn(twoLines(42L));
             when(accountRepository.findById(anyLong())).thenReturn(Optional.empty());

@@ -42,6 +42,6 @@ public class LedgerLine {
     @Column(nullable = false, length = 6, updatable = false)
     private LineDirection direction;
 
-    @Column(nullable = false, precision = 10, scale = 2, updatable = false)
+    @Column(nullable = false, precision = 18, scale = 4, updatable = false)
     private BigDecimal amount;
 }

@@ -1,7 +1,9 @@
 package com.firstclub.billing.repository;
 
 import com.firstclub.billing.entity.CreditNote;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -22,6 +24,24 @@ public interface CreditNoteRepository extends JpaRepository<CreditNote, Long> {
             ORDER BY c.createdAt ASC
             """)
     List<CreditNote> findAvailableByUserId(@Param("userId") Long userId);
+
+    /**
+     * Same as {@link #findAvailableByUserId} but acquires a pessimistic write lock
+     * (SELECT … FOR UPDATE) on each returned row.
+     *
+     * <p>Used by {@code InvoiceService.applyAvailableCredits} to prevent two
+     * concurrent credit-application calls from both reading the same available
+     * balance and both applying it, which would result in double-credit.
+     * The lock is held until the enclosing transaction commits.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT c FROM CreditNote c
+            WHERE c.userId = :userId
+              AND c.usedAmount < c.amount
+            ORDER BY c.createdAt ASC
+            """)
+    List<CreditNote> findAvailableByUserIdForUpdate(@Param("userId") Long userId);
 
     // ── Phase 17: customer-scoped credit query ──────────────────────────────────────
     /**

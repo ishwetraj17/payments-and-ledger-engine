@@ -1,5 +1,7 @@
 package com.firstclub.membership.service;
 
+import com.firstclub.platform.datasource.WorkloadBound;
+import com.firstclub.platform.datasource.WorkloadType;
 import com.firstclub.platform.scheduler.PrimaryOnlySchedulerGuard;
 import com.firstclub.platform.scheduler.lock.SchedulerLockService;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +37,7 @@ public class SchedulerService {
      */
     @Scheduled(cron = "${membership.scheduler.expire-subscriptions:0 0 1 * * *}")
     @Transactional
+    @WorkloadBound(WorkloadType.SCHEDULER)
     public void processExpiredSubscriptions() {
         if (!primaryOnlySchedulerGuard.canRunScheduler(SCHEDULER_NAME_EXPIRE)) {
             return;
@@ -58,6 +61,7 @@ public class SchedulerService {
      */
     @Scheduled(cron = "${membership.scheduler.process-renewals:0 5 1 * * *}")
     @Transactional
+    @WorkloadBound(WorkloadType.SCHEDULER)
     public void processRenewals() {
         if (!primaryOnlySchedulerGuard.canRunScheduler(SCHEDULER_NAME_RENEWAL)) {
             return;

@@ -22,6 +22,11 @@ public class Invoice {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    @Column(name = "version", nullable = false)
+    @Builder.Default
+    private Long version = 0L;
+
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
@@ -35,7 +40,7 @@ public class Invoice {
     @Column(nullable = false, length = 10)
     private String currency;
 
-    @Column(name = "total_amount", nullable = false, precision = 10, scale = 2)
+    @Column(name = "total_amount", nullable = false, precision = 18, scale = 4)
     private BigDecimal totalAmount;
 
     @Column(name = "due_date", nullable = false)

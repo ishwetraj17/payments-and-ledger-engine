@@ -2,6 +2,7 @@ package com.firstclub.membership.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.firstclub.platform.idempotency.IdempotencyFilter;
+import com.firstclub.platform.idempotency.IdempotencyMetrics;
 import com.firstclub.platform.idempotency.IdempotencyService;
 import com.firstclub.platform.idempotency.RedisIdempotencyStore;
 import com.firstclub.platform.idempotency.service.IdempotencyConflictDetector;
@@ -30,9 +31,10 @@ public class IdempotencyFilterConfig {
     public IdempotencyFilter idempotencyFilter(IdempotencyService idempotencyService,
                                                RedisIdempotencyStore redisIdempotencyStore,
                                                ObjectMapper objectMapper,
-                                               IdempotencyConflictDetector conflictDetector) {
+                                               IdempotencyConflictDetector conflictDetector,
+                                               IdempotencyMetrics idempotencyMetrics) {
         return new IdempotencyFilter(idempotencyService, redisIdempotencyStore,
-                objectMapper, conflictDetector);
+                objectMapper, conflictDetector, idempotencyMetrics);
     }
 
     /**

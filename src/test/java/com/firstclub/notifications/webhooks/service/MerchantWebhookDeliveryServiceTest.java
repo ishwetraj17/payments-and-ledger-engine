@@ -9,13 +9,17 @@ import com.firstclub.notifications.webhooks.entity.MerchantWebhookEndpoint;
 import com.firstclub.notifications.webhooks.repository.MerchantWebhookDeliveryRepository;
 import com.firstclub.notifications.webhooks.repository.MerchantWebhookEndpointRepository;
 import com.firstclub.notifications.webhooks.service.impl.MerchantWebhookDeliveryServiceImpl;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.http.HttpStatus;
 
 import java.time.LocalDateTime;
@@ -29,6 +33,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 @DisplayName("MerchantWebhookDeliveryService Unit Tests")
 class MerchantWebhookDeliveryServiceTest {
 
@@ -41,10 +46,9 @@ class MerchantWebhookDeliveryServiceTest {
     @Mock
     private WebhookDispatcher webhookDispatcher;
 
-    @Spy
-    private ObjectMapper objectMapper = new ObjectMapper();
+    @Mock
+    private PlatformTransactionManager transactionManager;
 
-    @InjectMocks
     private MerchantWebhookDeliveryServiceImpl deliveryService;
 
     private static final Long MERCHANT_ID  = 1L;
@@ -58,6 +62,14 @@ class MerchantWebhookDeliveryServiceTest {
 
     @BeforeEach
     void setUp() {
+        TransactionStatus txStatus = mock(TransactionStatus.class);
+        when(transactionManager.getTransaction(any())).thenReturn(txStatus);
+
+        deliveryService = new MerchantWebhookDeliveryServiceImpl(
+                endpointRepository, deliveryRepository, webhookDispatcher,
+                new ObjectMapper(), transactionManager, new SimpleMeterRegistry());
+        ReflectionTestUtils.invokeMethod(deliveryService, "initTx");
+
         activeEndpoint = MerchantWebhookEndpoint.builder()
                 .id(ENDPOINT_ID).merchantId(MERCHANT_ID)
                 .url("https://example.com/hook").secret(SECRET).active(true)
@@ -192,6 +204,8 @@ class MerchantWebhookDeliveryServiceTest {
                     .signature("sha256=abc").status(PENDING).attemptCount(0)
                     .nextAttemptAt(LocalDateTime.now().minusMinutes(1))
                     .build();
+            // persistTx lambda calls findById to reload the delivery before setting outcome
+            when(deliveryRepository.findById(DELIVERY_ID)).thenAnswer(inv -> Optional.of(pendingDelivery));
         }
 
         @Test
@@ -308,8 +322,8 @@ class MerchantWebhookDeliveryServiceTest {
             verifyNoInteractions(webhookDispatcher);
             ArgumentCaptor<MerchantWebhookDelivery> cap =
                     ArgumentCaptor.forClass(MerchantWebhookDelivery.class);
-            verify(deliveryRepository).save(cap.capture());
-            assertThat(cap.getValue().getStatus()).isEqualTo(GAVE_UP);
+            verify(deliveryRepository, atLeast(1)).save(cap.capture());
+            assertThat(cap.getAllValues()).anyMatch(d -> d.getStatus() == GAVE_UP);
         }
     }
 
@@ -328,6 +342,7 @@ class MerchantWebhookDeliveryServiceTest {
                 .build();
 
         when(deliveryRepository.findDueForProcessingWithSkipLocked(any(LocalDateTime.class), anyInt())).thenReturn(List.of(delivery));
+        when(deliveryRepository.findById(DELIVERY_ID)).thenReturn(Optional.of(delivery));
         when(endpointRepository.findById(ENDPOINT_ID)).thenReturn(Optional.of(activeEndpoint));
         when(webhookDispatcher.dispatch(anyString(), anyString(), anyString(), anyString(), anyLong()))
                 .thenReturn(500);

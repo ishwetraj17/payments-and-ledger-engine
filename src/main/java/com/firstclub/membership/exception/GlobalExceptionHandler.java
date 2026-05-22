@@ -28,6 +28,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import com.firstclub.platform.concurrency.ConcurrencyConflictException;
 import com.firstclub.platform.errors.BaseDomainException;
 import com.firstclub.platform.logging.StructuredLogFields;
+import com.firstclub.platform.metrics.FinancialIntegrityMetrics;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -49,6 +50,12 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
+
+    private final FinancialIntegrityMetrics integrityMetrics;
+
+    public GlobalExceptionHandler(FinancialIntegrityMetrics integrityMetrics) {
+        this.integrityMetrics = integrityMetrics;
+    }
 
     /**
      * Handle gateway routing errors (no eligible gateway, rule not found)
@@ -419,6 +426,7 @@ public class GlobalExceptionHandler {
             : "Unknown";
         log.warn("Optimistic lock conflict: entity={} requestId={} correlationId={} merchantId={}",
             entityName, MDC.get(StructuredLogFields.REQUEST_ID), MDC.get(StructuredLogFields.CORRELATION_ID), MDC.get(StructuredLogFields.MERCHANT_ID));
+        integrityMetrics.getOptimisticLockFailure().increment();
 
         ErrorResponse error = ErrorResponse.builder()
             .message("Concurrent update conflict — another request modified this record simultaneously. Please re-read and retry.")

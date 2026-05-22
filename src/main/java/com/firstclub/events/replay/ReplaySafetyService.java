@@ -2,6 +2,7 @@ package com.firstclub.events.replay;
 
 import com.firstclub.events.entity.DomainEvent;
 import com.firstclub.events.repository.DomainEventRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -44,6 +45,7 @@ public class ReplaySafetyService {
     );
 
     private final DomainEventRepository domainEventRepository;
+    private final MeterRegistry         meterRegistry;
 
     // ── Result ───────────────────────────────────────────────────────────────
 
@@ -78,6 +80,7 @@ public class ReplaySafetyService {
     public ReplaySafetyCheckResult checkCanReplay(DomainEvent event) {
         // Rule 1: never replay a replay — infinite-loop prevention
         if (event.isReplayed()) {
+            recordBlocked("replay_chain");
             return ReplaySafetyCheckResult.blocked(
                     "Source event " + event.getId()
                     + " is itself a replay — replay chains are not allowed");
@@ -87,6 +90,7 @@ public class ReplaySafetyService {
 
         // Rule 2: BLOCKED policy
         if (policy == ReplayPolicy.BLOCKED) {
+            recordBlocked("policy_blocked");
             return ReplaySafetyCheckResult.blocked(
                     "Event type '" + event.getEventType() + "' has a BLOCKED replay policy");
         }
@@ -94,6 +98,7 @@ public class ReplaySafetyService {
         // Rule 3: IDEMPOTENT_ONLY — allow only when not already replayed
         if (policy == ReplayPolicy.IDEMPOTENT_ONLY
                 && domainEventRepository.existsByOriginalEventId(event.getId())) {
+            recordBlocked("already_replayed");
             return ReplaySafetyCheckResult.blocked(
                     "Event " + event.getId()
                     + " has already been replayed (IDEMPOTENT_ONLY policy prevents duplicates)");
@@ -101,6 +106,12 @@ public class ReplaySafetyService {
 
         log.debug("Replay safety check PASSED: eventId={} eventType={} policy={}",
                 event.getId(), event.getEventType(), policy);
+        meterRegistry.counter("replay.check.total", "result", "allowed").increment();
         return ReplaySafetyCheckResult.ok();
+    }
+
+    private void recordBlocked(String reason) {
+        meterRegistry.counter("replay.check.total",   "result", "blocked").increment();
+        meterRegistry.counter("replay.check.blocked", "reason", reason).increment();
     }
 }

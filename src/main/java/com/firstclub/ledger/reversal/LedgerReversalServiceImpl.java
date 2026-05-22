@@ -11,10 +11,15 @@ import com.firstclub.ledger.repository.LedgerEntryRepository;
 import com.firstclub.ledger.repository.LedgerLineRepository;
 import com.firstclub.ledger.service.LedgerService;
 import com.firstclub.membership.exception.MembershipException;
+import com.firstclub.platform.logging.MdcUtil;
+import com.firstclub.platform.logging.StructuredLogFields;
+import com.firstclub.platform.metrics.FinancialIntegrityMetrics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -46,26 +51,47 @@ import java.util.stream.Collectors;
 @Slf4j
 public class LedgerReversalServiceImpl implements LedgerReversalService {
 
-    private final LedgerEntryRepository    entryRepository;
-    private final LedgerLineRepository     lineRepository;
-    private final LedgerAccountRepository  accountRepository;
-    private final LedgerPostingPolicy      postingPolicy;
-    private final LedgerEntryFactory       entryFactory;
-    private final LedgerService            ledgerService;
+    private final LedgerEntryRepository      entryRepository;
+    private final LedgerLineRepository       lineRepository;
+    private final LedgerAccountRepository    accountRepository;
+    private final LedgerPostingPolicy        postingPolicy;
+    private final LedgerEntryFactory         entryFactory;
+    private final LedgerService              ledgerService;
+    private final FinancialIntegrityMetrics  integrityMetrics;
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public LedgerEntry reverse(Long originalEntryId, String reason, Long postedByUserId) {
+        MdcUtil.set(StructuredLogFields.LEDGER_ENTRY_ID, originalEntryId);
+        try {
+            return doReverse(originalEntryId, reason, postedByUserId);
+        } finally {
+            MdcUtil.remove(StructuredLogFields.LEDGER_ENTRY_ID);
+        }
+    }
 
-        // 1. Load original entry
-        LedgerEntry original = entryRepository.findById(originalEntryId)
+    private LedgerEntry doReverse(Long originalEntryId, String reason, Long postedByUserId) {
+
+        // 1. Acquire a pessimistic write lock on the original entry row.
+        //    This serialises concurrent reversal requests: only one thread holds
+        //    the lock at a time, eliminating the TOCTOU between the
+        //    existsByReversalOfEntryId read and the reversal INSERT.
+        LedgerEntry original = entryRepository.findByIdForUpdate(originalEntryId)
                 .orElseThrow(() -> new MembershipException(
                         "Ledger entry not found: " + originalEntryId,
                         "LEDGER_ENTRY_NOT_FOUND",
                         HttpStatus.NOT_FOUND));
 
-        // 2. Validate: reason, not already reversed, not reversing a reversal
+        // 2. Validate: reason, not already reversed, not reversing a reversal.
+        //    existsByReversalOfEntryId is now safe — the FOR UPDATE above prevents
+        //    any concurrent reversal from slipping past this check while we hold
+        //    the lock.  The DB UNIQUE index on reversal_of_entry_id (V77) is the
+        //    last-resort safety net if two requests entered concurrently before
+        //    one acquired the lock.
         boolean alreadyReversed = entryRepository.existsByReversalOfEntryId(originalEntryId);
+        if (alreadyReversed) {
+            integrityMetrics.getReversalConflict().increment();
+        }
         postingPolicy.validateReversal(original, reason, alreadyReversed);
 
         // 3. Load original lines
@@ -84,15 +110,32 @@ public class LedgerReversalServiceImpl implements LedgerReversalService {
         List<LedgerLineRequest> flippedLines =
                 entryFactory.buildReversalLines(originalLines, accountNameById);
 
-        // 6. Persist via LedgerService — enforces balance + immutability guard
-        LedgerEntry reversal = ledgerService.postReversalEntry(
-                original, flippedLines, reason, postedByUserId);
+        // 6. Persist via LedgerService — enforces balance + immutability guard.
+        //    Wrap in a DataIntegrityViolationException catch: if two threads somehow
+        //    both passed step 2 (e.g. from different pods with stale caches), the DB
+        //    UNIQUE constraint on reversal_of_entry_id will reject the second INSERT
+        //    with a unique_violation.  Translate that to a clean domain 409 rather
+        //    than propagating a raw constraint exception to the caller.
+        LedgerEntry reversal;
+        try {
+            reversal = ledgerService.postReversalEntry(
+                    original, flippedLines, reason, postedByUserId);
+        } catch (DataIntegrityViolationException ex) {
+            if (ex.getMessage() != null && ex.getMessage().contains("uq_ledger_entries_reversal_of")) {
+                integrityMetrics.getReversalConflict().increment();
+                throw new MembershipException(
+                        "Entry " + originalEntryId + " has already been reversed (concurrent request).",
+                        "REVERSAL_ALREADY_EXISTS",
+                        HttpStatus.CONFLICT);
+            }
+            throw ex;
+        }
 
         log.info("Reversal posted: entry={} reverses entry={} reason=\"{}\" postedBy={}",
                 reversal.getId(), originalEntryId, reason, postedByUserId);
 
         return reversal;
-    }
+    }  // end doReverse
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
