@@ -3,28 +3,21 @@ package com.firstclub.dunning.service;
 import com.firstclub.dunning.port.PaymentGatewayPort;
 import com.firstclub.dunning.port.PaymentGatewayPort.ChargeOutcome;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-
-import java.time.Duration;
 
 /**
  * Resilience4j circuit breaker guard for dunning gateway calls.
  *
- * <h3>Invariant protected</h3>
- * <p>The payment gateway has finite capacity and can enter a degraded state under load.
- * Without a circuit breaker, every in-flight dunning attempt during a gateway outage
- * produces a timeout, exhausting DB connections and blocking the scheduler.  The circuit
- * breaker detects the degraded state early and short-circuits subsequent attempts,
- * leaving them {@code IN_PROGRESS} with their lease until the gateway recovers.
+ * <h3>Per-gateway isolation</h3>
+ * <p>Delegates to {@link PerGatewayCircuitBreakerRegistry} so each gateway adapter
+ * has its own independent failure window.  A failure burst on gateway A cannot trip
+ * the circuit breaker for gateway B.
  *
- * <h3>Failure mode eliminated</h3>
- * <p>Without this component, a gateway outage causes a cascade: all attempts in the
- * scheduler batch block waiting for the gateway timeout, the scheduler thread pool
- * saturates, and the lease-less attempt claims stack up.  With the circuit breaker,
- * the scheduler drains fast (rejected attempts are no-ops) and resumes normally after
- * the {@code waitDurationInOpenState} window.
+ * <h3>Backward compatibility</h3>
+ * <p>The two-argument {@link #charge(Long, String)} overload uses {@code "default"} as
+ * the gateway name — it resolves to the same single-gateway CB as the pre-Phase-1.2
+ * implementation, so existing callers that don't yet pass a gateway name continue to work.
  *
  * <h3>Configuration</h3>
  * <ul>
@@ -35,32 +28,41 @@ import java.time.Duration;
  *
  * <h3>Test seam</h3>
  * <p>The package-private constructor accepts a pre-built {@link CircuitBreaker}
- * directly, allowing unit tests to inject a specific state (OPEN, HALF_OPEN, etc.)
- * without relying on a {@code CircuitBreakerRegistry} bean.
+ * directly so unit tests can inject a specific state (OPEN, HALF_OPEN, etc.)
+ * without a real {@link PerGatewayCircuitBreakerRegistry}.
  */
 @Component
 @Slf4j
 public class DunningGatewayCircuitBreaker {
 
-    private static final String CB_NAME = "dunningGateway";
+    static final String DEFAULT_GATEWAY = "default";
 
-    private final PaymentGatewayPort paymentGatewayPort;
-    private final DunningMetrics     dunningMetrics;
-    private final CircuitBreaker     circuitBreaker;
+    private final PaymentGatewayPort               paymentGatewayPort;
+    private final PerGatewayCircuitBreakerRegistry perGatewayRegistry;
+    // Null in the production path; non-null only in the package-private test-seam constructor.
+    private final CircuitBreaker                   legacyCircuitBreaker;
 
+    /** Production constructor — uses per-gateway registry. */
     public DunningGatewayCircuitBreaker(PaymentGatewayPort paymentGatewayPort,
-                                         DunningMetrics dunningMetrics) {
-        this(paymentGatewayPort, dunningMetrics, buildCircuitBreaker());
+                                         PerGatewayCircuitBreakerRegistry perGatewayRegistry) {
+        this.paymentGatewayPort   = paymentGatewayPort;
+        this.perGatewayRegistry    = perGatewayRegistry;
+        this.legacyCircuitBreaker  = null;
     }
 
+    /**
+     * Test-seam constructor — injects a pre-built CB and the metrics bean for event wiring.
+     * Keeps existing test code (DunningP4ResilienceTest, DunningServiceTest, etc.) compiling
+     * without changes.
+     */
     DunningGatewayCircuitBreaker(PaymentGatewayPort paymentGatewayPort,
                                   DunningMetrics dunningMetrics,
                                   CircuitBreaker circuitBreaker) {
-        this.paymentGatewayPort = paymentGatewayPort;
-        this.dunningMetrics     = dunningMetrics;
-        this.circuitBreaker     = circuitBreaker;
-
-        this.circuitBreaker.getEventPublisher().onStateTransition(event -> {
+        this.paymentGatewayPort  = paymentGatewayPort;
+        this.perGatewayRegistry   = null;
+        this.legacyCircuitBreaker = circuitBreaker;
+        // dunningMetrics captured in closure — not stored as a field
+        circuitBreaker.getEventPublisher().onStateTransition(event -> {
             String toState = event.getStateTransition().getToState().name();
             dunningMetrics.recordCircuitBreakerState(toState);
             log.warn("[dunning-cb] state transition: {} → {}",
@@ -68,30 +70,54 @@ public class DunningGatewayCircuitBreaker {
         });
     }
 
+    // ── Public API ────────────────────────────────────────────────────────────
+
     /**
-     * Charges the payment intent through the circuit breaker.
+     * Charges via the named gateway's circuit breaker.
+     *
+     * <p>Each distinct {@code gatewayName} has an independent failure window — a failure
+     * on {@code "stripe"} will not open the circuit breaker for {@code "braintree"}.
+     *
+     * @throws io.github.resilience4j.circuitbreaker.CallNotPermittedException when OPEN
+     */
+    public ChargeOutcome charge(Long piId, String idempotencyKey, String gatewayName) {
+        CircuitBreaker cb = resolveCircuitBreaker(gatewayName);
+        return cb.executeSupplier(
+                () -> paymentGatewayPort.charge(piId, idempotencyKey));
+    }
+
+    /**
+     * Backward-compatible overload — uses {@value DEFAULT_GATEWAY} circuit breaker.
      *
      * @throws io.github.resilience4j.circuitbreaker.CallNotPermittedException when OPEN
      */
     public ChargeOutcome charge(Long piId, String idempotencyKey) {
-        return circuitBreaker.executeSupplier(
-                () -> paymentGatewayPort.charge(piId, idempotencyKey));
+        return charge(piId, idempotencyKey, DEFAULT_GATEWAY);
     }
 
-    /** Returns the current circuit breaker state — used by observability metrics. */
+    /**
+     * Returns the current state of the named gateway's circuit breaker.
+     * Returns {@link CircuitBreaker.State#CLOSED} if no CB has been created for this gateway yet.
+     */
+    public CircuitBreaker.State getState(String gatewayName) {
+        if (legacyCircuitBreaker != null) {
+            return legacyCircuitBreaker.getState();
+        }
+        return perGatewayRegistry.getState(gatewayName);
+    }
+
+    /** @deprecated Use {@link #getState(String)} with an explicit gateway name. */
+    @Deprecated
     public CircuitBreaker.State getState() {
-        return circuitBreaker.getState();
+        return getState(DEFAULT_GATEWAY);
     }
 
-    private static CircuitBreaker buildCircuitBreaker() {
-        CircuitBreakerConfig config = CircuitBreakerConfig.custom()
-                .failureRateThreshold(50.0f)
-                .minimumNumberOfCalls(5)
-                .slidingWindowSize(10)
-                .waitDurationInOpenState(Duration.ofSeconds(30))
-                .permittedNumberOfCallsInHalfOpenState(3)
-                .recordExceptions(Exception.class)
-                .build();
-        return CircuitBreaker.of(CB_NAME, config);
+    // ── Internal ──────────────────────────────────────────────────────────────
+
+    private CircuitBreaker resolveCircuitBreaker(String gatewayName) {
+        if (legacyCircuitBreaker != null) {
+            return legacyCircuitBreaker;
+        }
+        return perGatewayRegistry.getOrCreate(gatewayName);
     }
 }

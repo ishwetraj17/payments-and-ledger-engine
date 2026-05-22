@@ -3,8 +3,14 @@ package com.firstclub.payments.gateway;
 import com.firstclub.payments.entity.FailureCategory;
 import com.firstclub.payments.entity.PaymentAttempt;
 import com.firstclub.payments.entity.PaymentIntentV2;
+import com.firstclub.platform.chaos.FailureInjectionService;
+import com.firstclub.platform.chaos.FailureScenario;
+import com.firstclub.platform.observability.PaymentObservations;
+import io.micrometer.observation.Observation;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.net.InetAddress;
@@ -44,10 +50,20 @@ public class PaymentGatewayCallService {
 
     /**
      * Fraction of simulated calls that will produce a {@code TIMEOUT/UNKNOWN} outcome
-     * (configurable; default 0 \u2192 no simulated timeouts in production simulation).
+     * (configurable; default 0 \u2014 no simulated timeouts in production simulation).
      */
     @Value("${payments.gateway.simulated-timeout-rate:0}")
     private int simulatedTimeoutRate;   // 0-100 (percent)
+
+    /** Optional failure injection service \u2014 null in prod (bean is @Profile("!prod")). */
+    @Nullable
+    @Autowired(required = false)
+    private FailureInjectionService failureInjectionService;
+
+    /** Optional observation factory \u2014 null in unit-test contexts. */
+    @Nullable
+    @Autowired(required = false)
+    private PaymentObservations paymentObservations;
 
     // ── Public API ────────────────────────────────────────────────────────────
 
@@ -78,8 +94,24 @@ public class PaymentGatewayCallService {
                 intent.getId(), attempt.getId(), attempt.getAttemptNumber(),
                 attempt.getGatewayName(), idempotencyKey);
 
+        String gatewayName = attempt.getGatewayName() != null ? attempt.getGatewayName() : "default";
+        Observation obs = paymentObservations != null
+                ? paymentObservations.gatewayCall(gatewayName, intent.getId()).start()
+                : Observation.NOOP.start();
+
         long startNanos = System.nanoTime();
-        GatewayResult result = simulateGatewayCall(attempt, intent);
+        GatewayResult result;
+        try {
+            result = simulateGatewayCall(attempt, intent);
+            if (!result.isSucceeded()) {
+                obs.event(Observation.Event.of("gateway.decline", result.status().name()));
+            }
+        } catch (Exception e) {
+            obs.error(e);
+            throw e;
+        } finally {
+            obs.stop();
+        }
         long elapsed = (System.nanoTime() - startNanos) / 1_000_000;
 
         log.info("[GATEWAY] Result: intentId={} attemptId={} status={} latencyMs={}",
@@ -116,12 +148,34 @@ public class PaymentGatewayCallService {
      * </ul>
      */
     protected GatewayResult simulateGatewayCall(PaymentAttempt attempt, PaymentIntentV2 intent) {
-        // Simulated timeout injection for integration tests / demos
+        // Chaos / failure injection — checked before simulated-timeout-rate (injection takes precedence)
+        if (failureInjectionService != null) {
+            // Artificial latency injection
+            int latencyMs = failureInjectionService.getGatewayLatencyMs();
+            if (latencyMs > 0) {
+                try {
+                    log.debug("[GATEWAY-SIM] Injecting {}ms latency for attempt {}", latencyMs, attempt.getId());
+                    Thread.sleep(latencyMs);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            if (failureInjectionService.shouldInject(FailureScenario.GATEWAY_TIMEOUT)) {
+                log.warn("[GATEWAY-SIM] CHAOS: injecting TIMEOUT for attempt {}", attempt.getId());
+                return GatewayResult.timeout(gatewayTimeoutMs);
+            }
+            if (failureInjectionService.shouldInject(FailureScenario.GATEWAY_FAILURE)) {
+                log.warn("[GATEWAY-SIM] CHAOS: injecting FAILURE for attempt {}", attempt.getId());
+                return GatewayResult.failed(FailureCategory.ISSUER_DECLINE,
+                        "Chaos-injected hard decline", "chaos_injected_decline", 0L);
+            }
+        }
+
+        // Legacy simulated-timeout-rate property (kept for backward compatibility)
         if (simulatedTimeoutRate > 0) {
             int roll = (int) (Math.random() * 100);
             if (roll < simulatedTimeoutRate) {
-                log.debug("[GATEWAY-SIM] Injecting simulated TIMEOUT for attempt {}",
-                        attempt.getId());
+                log.debug("[GATEWAY-SIM] Injecting simulated TIMEOUT for attempt {}", attempt.getId());
                 return GatewayResult.timeout(gatewayTimeoutMs);
             }
         }

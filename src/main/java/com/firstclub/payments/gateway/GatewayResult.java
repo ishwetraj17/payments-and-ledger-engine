@@ -110,4 +110,24 @@ public record GatewayResult(
                 latencyMs, null
         );
     }
+
+    /**
+     * Gateway requires 3DS / SCA challenge before the charge can be authorised.
+     *
+     * <p>The caller should treat this the same as {@link #unknown} for state-machine
+     * purposes: mark the attempt UNKNOWN and await async resolution (challenge result
+     * webhook or polling).  The {@code responseCode} is set to
+     * {@code "3ds_challenge_required"} so downstream handlers can detect the sub-reason.
+     *
+     * @param txnId     partial gateway transaction ID included in the redirect payload
+     * @param latencyMs round-trip time
+     */
+    public static GatewayResult requiresAction(String txnId, Long latencyMs) {
+        return new GatewayResult(
+                GatewayResultStatus.UNKNOWN,
+                txnId, txnId,
+                "3ds_challenge_required", "3DS challenge required", null,
+                latencyMs, null
+        );
+    }
 }
