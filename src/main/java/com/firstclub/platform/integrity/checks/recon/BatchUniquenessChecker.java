@@ -45,7 +45,6 @@ public class BatchUniquenessChecker implements IntegrityChecker {
 
     @Override
     @Transactional(readOnly = true)
-    @SuppressWarnings("unchecked")
     public IntegrityCheckResult run(@Nullable Long merchantId) {
         String jpql;
         List<Object[]> duplicates;

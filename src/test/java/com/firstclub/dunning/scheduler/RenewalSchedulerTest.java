@@ -1,7 +1,6 @@
 package com.firstclub.dunning.scheduler;
 
 import com.firstclub.dunning.service.RenewalService;
-import com.firstclub.membership.entity.Subscription;
 import com.firstclub.platform.scheduler.PrimaryOnlySchedulerGuard;
 import com.firstclub.platform.scheduler.lock.SchedulerLockService;
 import org.junit.jupiter.api.DisplayName;
@@ -12,23 +11,25 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.List;
-
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link RenewalScheduler} multi-instance safety.
+ * Unit tests for {@link RenewalScheduler} guard conditions and delegation.
+ *
+ * <p>After Phase 3B the scheduler is a thin coordinator: it acquires the advisory
+ * lock and delegates to {@link RenewalService#processAllDueRenewals()} which drives
+ * the keyset-cursor renewal loop.  Pagination and per-item logic are tested in
+ * {@code RenewalServicePhase3BTest}.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("RenewalScheduler — Guard conditions")
 class RenewalSchedulerTest {
 
-    @Mock private RenewalService renewalService;
-    @Mock private SchedulerLockService schedulerLockService;
+    @Mock private RenewalService            renewalService;
+    @Mock private SchedulerLockService      schedulerLockService;
     @Mock private PrimaryOnlySchedulerGuard primaryOnlySchedulerGuard;
 
     @InjectMocks private RenewalScheduler scheduler;
@@ -45,7 +46,7 @@ class RenewalSchedulerTest {
             scheduler.runRenewals();
 
             verify(schedulerLockService, never()).tryAcquireForBatch(any());
-            verify(renewalService, never()).findDueForRenewal();
+            verify(renewalService, never()).processAllDueRenewals();
         }
 
         @Test
@@ -56,31 +57,18 @@ class RenewalSchedulerTest {
 
             scheduler.runRenewals();
 
-            verify(renewalService, never()).findDueForRenewal();
+            verify(renewalService, never()).processAllDueRenewals();
         }
 
         @Test
-        @DisplayName("runRenewals_primaryAndLockAcquired_processesEachSubscription")
-        void runRenewals_happyPath_processesSubscriptions() {
+        @DisplayName("runRenewals_primaryAndLockAcquired_delegatesToProcessAllDueRenewals")
+        void runRenewals_happyPath_delegatesRenewalBatch() {
             when(primaryOnlySchedulerGuard.canRunScheduler(any())).thenReturn(true);
             when(schedulerLockService.tryAcquireForBatch(any())).thenReturn(true);
-            Subscription sub = new Subscription();
-            setField(sub, "id", 1L);
-            when(renewalService.findDueForRenewal()).thenReturn(List.of(sub));
 
             scheduler.runRenewals();
 
-            verify(renewalService).processRenewal(1L);
-        }
-    }
-
-    private static void setField(Object target, String name, Object value) {
-        try {
-            var f = target.getClass().getDeclaredField(name);
-            f.setAccessible(true);
-            f.set(target, value);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
+            verify(renewalService).processAllDueRenewals();
         }
     }
 }

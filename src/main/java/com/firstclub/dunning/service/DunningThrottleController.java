@@ -91,7 +91,7 @@ public class DunningThrottleController {
      */
     public DunningOperationalMode currentMode() {
         double failureRate = recentFailureRate();
-        CircuitBreaker.State cbState   = circuitBreaker.getState();
+        CircuitBreaker.State cbState   = circuitBreaker.getState(DunningGatewayCircuitBreaker.DEFAULT_GATEWAY);
         long queueDepth = dunningAttemptRepository.countByStatus(DunningAttempt.DunningStatus.SCHEDULED);
 
         if (failureRate >= FAILURE_RATE_SAFE_THRESHOLD) {

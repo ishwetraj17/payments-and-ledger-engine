@@ -12,6 +12,7 @@ import com.firstclub.payments.repository.PaymentIntentV2Repository;
 import com.firstclub.payments.service.PaymentAttemptService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -83,7 +84,11 @@ public class PaymentAttemptServiceImpl implements PaymentAttemptService {
     @Override
     public PaymentAttempt markSucceeded(Long attemptId, Long intentId,
                                          String responseCode, Long latencyMs) {
-        // Enforce exactly-one-SUCCEEDED-per-intent invariant (prevents duplicate charges)
+        // Application-layer fast-fail (non-atomic — TOCTOU under concurrent load).
+        // The DB partial unique index uq_payment_attempts_one_succeeded (V78) is
+        // the authoritative guard: only one SUCCEEDED row per payment_intent_id can
+        // ever be committed.  The DataIntegrityViolationException catch below
+        // translates a constraint violation to a clean domain exception.
         int existingSuccess = paymentAttemptRepository
                 .countByPaymentIntentIdAndStatus(intentId, PaymentAttemptStatus.SUCCEEDED);
         if (existingSuccess > 0) {
@@ -95,7 +100,14 @@ public class PaymentAttemptServiceImpl implements PaymentAttemptService {
         attempt.setResponseCode(responseCode);
         attempt.setLatencyMs(latencyMs);
         attempt.setCompletedAt(LocalDateTime.now());
-        return paymentAttemptRepository.save(attempt);
+        try {
+            return paymentAttemptRepository.save(attempt);
+        } catch (DataIntegrityViolationException ex) {
+            if (ex.getMessage() != null && ex.getMessage().contains("uq_payment_attempts_one_succeeded")) {
+                throw PaymentIntentException.alreadySucceeded(intentId);
+            }
+            throw ex;
+        }
     }
 
     @Override

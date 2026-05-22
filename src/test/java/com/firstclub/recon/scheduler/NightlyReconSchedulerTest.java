@@ -1,28 +1,30 @@
 package com.firstclub.recon.scheduler;
 
 import com.firstclub.platform.scheduler.PrimaryOnlySchedulerGuard;
+import com.firstclub.platform.scheduler.SchedulerMetrics;
 import com.firstclub.platform.scheduler.lock.SchedulerLockService;
 import com.firstclub.recon.service.ReconciliationService;
 import com.firstclub.recon.service.SettlementService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 
 import java.time.LocalDate;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * Unit tests for {@link NightlyReconScheduler} multi-instance safety.
- */
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 @DisplayName("NightlyReconScheduler — Guard conditions")
 class NightlyReconSchedulerTest {
 
@@ -30,8 +32,18 @@ class NightlyReconSchedulerTest {
     @Mock private ReconciliationService reconciliationService;
     @Mock private SchedulerLockService schedulerLockService;
     @Mock private PrimaryOnlySchedulerGuard primaryOnlySchedulerGuard;
+    @Mock private SchedulerMetrics schedulerMetrics;
 
-    @InjectMocks private NightlyReconScheduler scheduler;
+    NightlyReconScheduler scheduler;
+
+    @BeforeEach
+    void setUp() {
+        scheduler = new NightlyReconScheduler(
+                settlementService, reconciliationService,
+                schedulerLockService, primaryOnlySchedulerGuard, schedulerMetrics);
+        doAnswer(inv -> { ((Runnable) inv.getArgument(1)).run(); return null; })
+                .when(schedulerMetrics).run(any(), any());
+    }
 
     @Nested
     @DisplayName("runSettlement guard conditions")
@@ -44,6 +56,7 @@ class NightlyReconSchedulerTest {
 
             scheduler.runSettlement();
 
+            verify(schedulerMetrics).recordSkip(any());
             verify(schedulerLockService, never()).tryAcquireForBatch(any());
             verify(settlementService, never()).settleForDate(any());
         }
@@ -56,6 +69,7 @@ class NightlyReconSchedulerTest {
 
             scheduler.runSettlement();
 
+            verify(schedulerMetrics).recordSkip(any());
             verify(settlementService, never()).settleForDate(any());
         }
 
@@ -68,6 +82,7 @@ class NightlyReconSchedulerTest {
             scheduler.runSettlement();
 
             verify(settlementService).settleForDate(any(LocalDate.class));
+            verify(schedulerMetrics).run(any(), any());
         }
     }
 
@@ -82,6 +97,7 @@ class NightlyReconSchedulerTest {
 
             scheduler.runReconciliation();
 
+            verify(schedulerMetrics).recordSkip(any());
             verify(schedulerLockService, never()).tryAcquireForBatch(any());
             verify(reconciliationService, never()).runForDate(any());
         }
@@ -94,6 +110,7 @@ class NightlyReconSchedulerTest {
 
             scheduler.runReconciliation();
 
+            verify(schedulerMetrics).recordSkip(any());
             verify(reconciliationService, never()).runForDate(any());
         }
 
@@ -106,6 +123,7 @@ class NightlyReconSchedulerTest {
             scheduler.runReconciliation();
 
             verify(reconciliationService).runForDate(any(LocalDate.class));
+            verify(schedulerMetrics).run(any(), any());
         }
     }
 }

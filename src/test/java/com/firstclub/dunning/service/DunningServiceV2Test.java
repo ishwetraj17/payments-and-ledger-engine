@@ -17,7 +17,9 @@ import com.firstclub.dunning.port.PaymentGatewayPort;
 import com.firstclub.dunning.port.PaymentGatewayPort.ChargeResult;
 import com.firstclub.dunning.strategy.BackupPaymentMethodSelector;
 import com.firstclub.dunning.strategy.DunningStrategyService;
+import com.firstclub.dunning.entity.DunningExecutionLog;
 import com.firstclub.dunning.repository.DunningAttemptRepository;
+import com.firstclub.dunning.repository.DunningExecutionLogRepository;
 import com.firstclub.dunning.repository.DunningPolicyRepository;
 import com.firstclub.dunning.repository.SubscriptionPaymentPreferenceRepository;
 import com.firstclub.dunning.service.DunningPolicyService;
@@ -76,6 +78,7 @@ class DunningServiceV2Test {
     @Mock private PlatformTransactionManager              transactionManager;
     @Mock private MeterRegistry                           meterRegistry;
     @Mock private Counter                                 counter;
+    @Mock private DunningExecutionLogRepository           executionLogRepository;
 
     @InjectMocks
     private DunningServiceV2Impl dunningServiceV2;
@@ -105,6 +108,12 @@ class DunningServiceV2Test {
         lenient().when(meterRegistry.counter(anyString(), any(String[].class))).thenReturn(counter);
         lenient().doNothing().when(counter).increment();
         lenient().doNothing().when(counter).increment(anyDouble());
+
+        // Stub execution log repo so Phase A succeeds and Phase C is a no-op
+        DunningExecutionLog savedLog = DunningExecutionLog.builder()
+                .id(9999L).idempotencyKey("stub").state(DunningExecutionLog.ExecutionState.INITIATED).build();
+        lenient().when(executionLogRepository.save(any(DunningExecutionLog.class))).thenReturn(savedLog);
+        lenient().when(executionLogRepository.findById(anyLong())).thenReturn(java.util.Optional.empty());
 
         suspendPolicy = DunningPolicy.builder()
                 .id(POLICY_ID).merchantId(MERCHANT_ID).policyCode("DEFAULT")

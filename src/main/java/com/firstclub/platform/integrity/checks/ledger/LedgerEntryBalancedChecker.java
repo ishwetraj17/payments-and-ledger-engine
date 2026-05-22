@@ -52,7 +52,6 @@ public class LedgerEntryBalancedChecker implements IntegrityChecker {
 
     @Override
     @Transactional(readOnly = true)
-    @SuppressWarnings("unchecked")
     public IntegrityCheckResult run(@Nullable Long merchantId) {
         List<LedgerEntry> entries = entityManager
                 .createQuery("SELECT e FROM LedgerEntry e WHERE e.createdAt >= :since", LedgerEntry.class)

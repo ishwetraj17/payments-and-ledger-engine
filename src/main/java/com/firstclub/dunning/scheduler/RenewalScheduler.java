@@ -1,7 +1,8 @@
 package com.firstclub.dunning.scheduler;
 
 import com.firstclub.dunning.service.RenewalService;
-import com.firstclub.membership.entity.Subscription;
+import com.firstclub.platform.datasource.WorkloadBound;
+import com.firstclub.platform.datasource.WorkloadType;
 import com.firstclub.platform.scheduler.PrimaryOnlySchedulerGuard;
 import com.firstclub.platform.scheduler.lock.SchedulerLockService;
 import lombok.RequiredArgsConstructor;
@@ -9,8 +10,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 /**
  * Scheduled job that drives subscription auto-renewals.
@@ -32,12 +31,18 @@ public class RenewalScheduler {
     private final PrimaryOnlySchedulerGuard primaryOnlySchedulerGuard;
 
     /**
-     * Fixed-rate: every 5 minutes.
-     * Initial delay of 60 s lets the application context fully warm up before
-     * the first run.
+     * Fixed-rate: every 5 minutes.  Initial delay of 60 s lets the application
+     * context fully warm up before the first run.
+     *
+     * <p>This method is intentionally thin: it acquires the advisory xact lock and
+     * immediately delegates to {@link RenewalService#processAllDueRenewals()}.
+     * That method is {@code NOT_SUPPORTED}, so it suspends this transaction — the
+     * parked connection holds the advisory lock while the renewal batch runs in its
+     * own short-lived transactions, keeping no connection open during gateway calls.
      */
     @Scheduled(fixedRate = 300_000, initialDelay = 60_000)
     @Transactional
+    @WorkloadBound(WorkloadType.SCHEDULER)
     public void runRenewals() {
         if (!primaryOnlySchedulerGuard.canRunScheduler(SCHEDULER_NAME)) {
             return;
@@ -46,17 +51,6 @@ public class RenewalScheduler {
             log.debug("[{}] advisory lock not acquired — another node is running this batch", SCHEDULER_NAME);
             return;
         }
-        List<Subscription> due = renewalService.findDueForRenewal();
-        if (due.isEmpty()) {
-            return;
-        }
-        log.info("Renewal scheduler: {} subscription(s) due", due.size());
-        for (Subscription sub : due) {
-            try {
-                renewalService.processRenewal(sub.getId());
-            } catch (Exception e) {
-                log.error("Renewal failed for sub {}: {}", sub.getId(), e.getMessage(), e);
-            }
-        }
+        renewalService.processAllDueRenewals();
     }
 }

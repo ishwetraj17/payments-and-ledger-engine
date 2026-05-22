@@ -1,6 +1,7 @@
 package com.firstclub.risk.repository;
 
 import com.firstclub.risk.entity.RiskEvent;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -14,6 +15,18 @@ public interface RiskEventRepository extends JpaRepository<RiskEvent, Long> {
 
     /** Returns all events that have been assigned a base score (eligible for decay refresh). */
     List<RiskEvent> findByBaseScoreIsNotNull();
+
+    /**
+     * Keyset-cursor variant for chunked decay processing. Returns up to {@code pageable.pageSize}
+     * events with {@code id > afterId}, ordered by id ascending. Avoids OFFSET drift and
+     * unbounded result sets when the risk_events table is large.
+     *
+     * @param afterId exclusive lower-bound cursor (pass 0L for the first page)
+     * @param pageable page size (page number ignored; always fetches from cursor)
+     */
+    @Query("SELECT r FROM RiskEvent r WHERE r.baseScore IS NOT NULL AND r.id > :afterId ORDER BY r.id ASC")
+    List<RiskEvent> findByBaseScoreIsNotNullAfterId(
+            @Param("afterId") Long afterId, Pageable pageable);
 
     /**
      * Count payment-attempt events for a user within a time window.

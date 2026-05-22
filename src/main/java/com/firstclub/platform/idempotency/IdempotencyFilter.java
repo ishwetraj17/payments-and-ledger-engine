@@ -2,6 +2,7 @@ package com.firstclub.platform.idempotency;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.firstclub.platform.idempotency.annotation.Idempotent;
+import io.micrometer.core.instrument.Timer;
 import com.firstclub.platform.idempotency.service.IdempotencyConflictDetector;
 import com.firstclub.platform.idempotency.service.IdempotencyConflictDetector.ConflictKind;
 import jakarta.servlet.FilterChain;
@@ -32,10 +33,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * Servlet filter that enforces idempotency for endpoints annotated with
@@ -76,10 +79,11 @@ public class IdempotencyFilter extends OncePerRequestFilter {
     static final String ORIGINAL_AT_HEADER          = "X-Idempotency-Original-At";
     private static final String ANONYMOUS           = "anonymous";
 
-    private final IdempotencyService        idempotencyService;
-    private final RedisIdempotencyStore     redisStore;
-    private final ObjectMapper              objectMapper;
+    private final IdempotencyService          idempotencyService;
+    private final RedisIdempotencyStore       redisStore;
+    private final ObjectMapper                objectMapper;
     private final IdempotencyConflictDetector conflictDetector;
+    private final IdempotencyMetrics          metrics;
 
     @Autowired
     private org.springframework.context.ApplicationContext applicationContext;
@@ -99,26 +103,37 @@ public class IdempotencyFilter extends OncePerRequestFilter {
     public IdempotencyFilter(IdempotencyService idempotencyService,
                              RedisIdempotencyStore redisStore,
                              ObjectMapper objectMapper,
-                             IdempotencyConflictDetector conflictDetector) {
+                             IdempotencyConflictDetector conflictDetector,
+                             IdempotencyMetrics metrics) {
         this.idempotencyService = idempotencyService;
         this.redisStore = redisStore;
         this.objectMapper = objectMapper;
         this.conflictDetector = conflictDetector;
+        this.metrics = metrics;
     }
 
     /**
-     * Backward-compatible constructor for tests / config that does not supply a
-     * {@link IdempotencyConflictDetector}.  A default (stateless) instance is
-     * created automatically.
+     * Backward-compatible constructor for tests that do not supply
+     * {@link IdempotencyConflictDetector} or {@link IdempotencyMetrics}.
      *
-     * @deprecated Prefer the four-argument constructor so the detector bean is
-     *             properly managed by Spring.
+     * @deprecated Prefer the five-argument constructor.
+     */
+    @Deprecated(since = "Phase 3")
+    public IdempotencyFilter(IdempotencyService idempotencyService,
+                             RedisIdempotencyStore redisStore,
+                             ObjectMapper objectMapper,
+                             IdempotencyConflictDetector conflictDetector) {
+        this(idempotencyService, redisStore, objectMapper, conflictDetector, null);
+    }
+
+    /**
+     * @deprecated Prefer the five-argument constructor.
      */
     @Deprecated(since = "Phase 4")
     public IdempotencyFilter(IdempotencyService idempotencyService,
                              RedisIdempotencyStore redisStore,
                              ObjectMapper objectMapper) {
-        this(idempotencyService, redisStore, objectMapper, new IdempotencyConflictDetector());
+        this(idempotencyService, redisStore, objectMapper, new IdempotencyConflictDetector(), null);
     }
 
     @Override
@@ -169,6 +184,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 IdempotencyResponseEnvelope env = cached.get();
                 // Endpoint check first (→ 422), then body check (→ 422)
                 if (!endpointSignature.equals(env.endpointSignature())) {
+                    recordMetric(metrics, m -> m.getConflictTotal().increment());
                     writeError(response, HttpStatus.UNPROCESSABLE_ENTITY,
                             "Idempotency-Key was previously used on a different endpoint: "
                                     + env.endpointSignature(),
@@ -176,6 +192,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                     return;
                 }
                 if (!requestHash.equals(env.requestHash())) {
+                    recordMetric(metrics, m -> m.getConflictTotal().increment());
                     writeError(response, HttpStatus.UNPROCESSABLE_ENTITY,
                             "Idempotency-Key was previously used with a different request body",
                             "IDEMPOTENCY_CONFLICT");
@@ -183,13 +200,18 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 }
                 log.debug("Redis HIT: replaying idempotent response merchant={} key={} status={}",
                         merchantId, rawKey, env.statusCode());
+                recordMetric(metrics, m -> m.getRedisHitTotal().increment());
                 // originalAt not available in Redis envelope (null = omit the header)
+                Timer.Sample replaySample = metrics != null
+                        ? Timer.start(metrics.getMeterRegistry()) : null;
                 replayResponse(response, env.statusCode(),
                         env.contentType() != null ? env.contentType() : MediaType.APPLICATION_JSON_VALUE,
                         env.responseBody(), null);
+                if (replaySample != null) replaySample.stop(metrics.getReplayDuration());
                 return;
             }
             if (redisStore.getProcessingMarker(merchantId, rawKey).isPresent()) {
+                recordMetric(metrics, m -> m.getInFlightTotal().increment());
                 writeError(response, HttpStatus.CONFLICT,
                         "Request with Idempotency-Key '" + rawKey + "' is already being processed",
                         "IDEMPOTENCY_IN_PROGRESS");
@@ -214,6 +236,11 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 String errorCode = (c.kind() == ConflictKind.IN_FLIGHT)
                         ? "IDEMPOTENCY_IN_PROGRESS"
                         : "IDEMPOTENCY_CONFLICT";
+                if (c.kind() == ConflictKind.IN_FLIGHT) {
+                    recordMetric(metrics, m -> m.getInFlightTotal().increment());
+                } else {
+                    recordMetric(metrics, m -> m.getConflictTotal().increment());
+                }
                 writeError(response, httpStatus, c.message(), errorCode);
                 return;
             }
@@ -222,6 +249,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
             if (record.isCompleted()) {
                 log.debug("DB HIT: replaying idempotent response merchant={} key={} status={}",
                         merchantId, rawKey, record.getStatusCode());
+                recordMetric(metrics, m -> m.getDbHitTotal().increment());
                 // Seed Redis cache so future duplicates skip the DB
                 if (redisStore.isEnabled()) {
                     long remainingTtl = java.time.Duration.between(
@@ -243,12 +271,13 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 return;
             }
 
-            // FAILED_RETRYABLE / FAILED_FINAL — let the conflict detector message surface
-            // (these cases fall through because conflictDetector returns empty for them;
-            //  they should be treated as a fresh request — fall through to Step 8)
+            // FAILED_RETRYABLE — key may be reused; fall through to Step 8 for a fresh run.
+            // FAILED_FINAL is now caught by conflictDetector (returns PERMANENT_FAILURE → 422)
+            // and never reaches this point.
         }
 
         // Step 8 — first request: acquire Redis NX lock then create DB placeholder
+        recordMetric(metrics, m -> m.getMissTotal().increment());
         String requestId = UUID.randomUUID().toString();
         boolean lockAcquired = false;
         if (redisStore.isEnabled()) {
@@ -256,6 +285,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                     requestHash, endpointSignature, LocalDateTime.now().toString(), requestId);
             lockAcquired = redisStore.tryAcquireLock(merchantId, rawKey, marker);
             if (!lockAcquired) {
+                recordMetric(metrics, m -> m.getInFlightTotal().increment());
                 writeError(response, HttpStatus.CONFLICT,
                         "Request with Idempotency-Key '" + rawKey + "' is already being processed",
                         "IDEMPOTENCY_IN_PROGRESS");
@@ -362,14 +392,15 @@ public class IdempotencyFilter extends OncePerRequestFilter {
             digest.update(method.getBytes(StandardCharsets.UTF_8));
             digest.update(uri.getBytes(StandardCharsets.UTF_8));
             digest.update(body);
-            byte[] hash = digest.digest();
-            StringBuilder sb = new StringBuilder(64);
-            for (byte b : hash) {
-                sb.append(String.format("%02x", b));
-            }
-            return sb.toString();
+            return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 algorithm not available", e);
+        }
+    }
+
+    private static void recordMetric(IdempotencyMetrics metrics, Consumer<IdempotencyMetrics> action) {
+        if (metrics != null) {
+            action.accept(metrics);
         }
     }
 

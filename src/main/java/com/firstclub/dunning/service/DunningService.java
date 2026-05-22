@@ -629,12 +629,17 @@ public class DunningService {
     }
 
     /**
-     * Cancels sibling attempts after a successful payment.
+     * Cancels sibling attempts (both V1 and V2) after a successful payment.
      *
      * <p>Only cancels SCHEDULED attempts and IN_PROGRESS attempts whose {@code piId} is null
      * (Phase A not yet complete — no gateway call in flight).  Never touches attempts with a
      * set {@code piId}: Phase A completed for those and a concurrent gateway call may be
      * in-flight.
+     *
+     * <p>The previous version filtered {@code dunningPolicyId == null}, which excluded all
+     * V2 sibling attempts (V2 attempts always carry a non-null {@code dunningPolicyId}).
+     * That filter has been removed: when a V1 attempt succeeds, any V2 siblings for the
+     * same subscription must also be cancelled so the subscription is not charged again.
      */
     private void cancelRemainingAttempts(Long subscriptionId, Long succeededAttemptId) {
         List<DunningAttempt> candidates = dunningAttemptRepository
@@ -642,7 +647,6 @@ public class DunningService {
                         EnumSet.of(DunningStatus.SCHEDULED, DunningStatus.IN_PROGRESS));
         candidates.stream()
                 .filter(a -> !a.getId().equals(succeededAttemptId))
-                .filter(a -> a.getDunningPolicyId() == null)
                 .filter(a -> a.getStatus() == DunningStatus.SCHEDULED ||
                              (a.getStatus() == DunningStatus.IN_PROGRESS && a.getPiId() == null))
                 .forEach(a -> {

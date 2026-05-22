@@ -30,7 +30,14 @@ public class IdempotencyConflictDetector {
         /** Same key and endpoint, different request body. Clients must use a new Idempotency-Key. */
         BODY_MISMATCH,
         /** Same key, same body, but the original request is still being processed. */
-        IN_FLIGHT
+        IN_FLIGHT,
+        /**
+         * Same key, but the original request ended with a terminal non-retryable failure.
+         * The record is in FAILED_FINAL state.  Replaying the key would re-run the
+         * operation, which is incorrect for terminal failures.  Clients must generate a
+         * new Idempotency-Key for a fresh attempt.
+         */
+        PERMANENT_FAILURE
     }
 
     /** Encapsulates a detected conflict with its kind and a human-readable message. */
@@ -75,7 +82,19 @@ public class IdempotencyConflictDetector {
                     "A request with this Idempotency-Key is already being processed"));
         }
 
-        // No conflict — safe to replay (COMPLETED, FAILED_RETRYABLE, FAILED_FINAL, EXPIRED)
+        // 4. Permanent failure → 422.
+        //    FAILED_FINAL marks a terminal non-retryable failure.  Falling through to the
+        //    "first-request" path would cause the filter to call createPlaceholder(), which
+        //    JPA-merges the existing entity back to PROCESSING — effectively replaying the
+        //    original failed operation.  Clients must generate a fresh Idempotency-Key.
+        if (record.getStatus() == IdempotencyStatus.FAILED_FINAL) {
+            return Optional.of(new ConflictResult(
+                    ConflictKind.PERMANENT_FAILURE,
+                    "Idempotency-Key '" + record.getIdempotencyKey()
+                    + "' corresponds to a permanently failed request. Use a new Idempotency-Key to retry."));
+        }
+
+        // No conflict — safe to replay (COMPLETED, FAILED_RETRYABLE, EXPIRED)
         return Optional.empty();
     }
 }

@@ -1,6 +1,8 @@
 package com.firstclub.dunning.scheduler;
 
 import com.firstclub.dunning.service.DunningService;
+import com.firstclub.platform.datasource.WorkloadBound;
+import com.firstclub.platform.datasource.WorkloadType;
 import com.firstclub.platform.scheduler.PrimaryOnlySchedulerGuard;
 import com.firstclub.platform.scheduler.lock.SchedulerLockService;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +32,7 @@ public class DunningScheduler {
     /** Every 10 minutes; initial delay 90 s. */
     @Scheduled(fixedRate = 600_000, initialDelay = 90_000)
     @Transactional
+    @WorkloadBound(WorkloadType.SCHEDULER)
     public void runDunning() {
         if (!primaryOnlySchedulerGuard.canRunScheduler(SCHEDULER_NAME)) {
             return;

@@ -1,18 +1,16 @@
 package com.firstclub.risk.scheduler;
 
+import com.firstclub.platform.datasource.WorkloadBound;
+import com.firstclub.platform.datasource.WorkloadType;
 import com.firstclub.platform.scheduler.PrimaryOnlySchedulerGuard;
 import com.firstclub.platform.scheduler.lock.SchedulerLockService;
-import com.firstclub.risk.repository.RiskEventRepository;
 import com.firstclub.risk.review.ManualReviewEscalationService;
 import com.firstclub.risk.scoring.RiskScoreDecayService;
-import com.firstclub.risk.entity.RiskEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 /**
  * Scheduled maintenance jobs for the risk sub-system.
@@ -32,7 +30,6 @@ public class RiskMaintenanceScheduler {
 
     private final ManualReviewEscalationService escalationService;
     private final RiskScoreDecayService         decayService;
-    private final RiskEventRepository           riskEventRepository;
     private final SchedulerLockService          schedulerLockService;
     private final PrimaryOnlySchedulerGuard     primaryOnlySchedulerGuard;
 
@@ -43,6 +40,7 @@ public class RiskMaintenanceScheduler {
      */
     @Scheduled(fixedRate = 1_800_000)
     @Transactional
+    @WorkloadBound(WorkloadType.SCHEDULER)
     public void escalateOverdueReviewCases() {
         if (!primaryOnlySchedulerGuard.canRunScheduler(SCHEDULER_NAME_ESCALATION)) {
             return;
@@ -59,11 +57,16 @@ public class RiskMaintenanceScheduler {
 
     /**
      * Refreshes the {@code decayed_score} column for every risk event that carries a
-     * {@code baseScore}. Runs nightly at 02:00 so score decay reflects the
-     * age of each event without requiring on-the-fly recalculation on every read.
+     * {@code baseScore}. Runs nightly at 02:00.
+     *
+     * <p>Thin coordinator: acquires the advisory xact lock, then delegates to
+     * {@link RiskScoreDecayService#refreshAllInChunks()} which processes events in
+     * bounded chunks of 500, each in its own short transaction. No single transaction
+     * loads the full risk_events table.
      */
     @Scheduled(cron = "0 0 2 * * *")
     @Transactional
+    @WorkloadBound(WorkloadType.SCHEDULER)
     public void refreshDecayedScores() {
         if (!primaryOnlySchedulerGuard.canRunScheduler(SCHEDULER_NAME_DECAY)) {
             return;
@@ -72,11 +75,6 @@ public class RiskMaintenanceScheduler {
             log.debug("[{}] advisory lock not acquired — another node is running this batch", SCHEDULER_NAME_DECAY);
             return;
         }
-        List<RiskEvent> events = riskEventRepository.findByBaseScoreIsNotNull();
-        if (events.isEmpty()) {
-            return;
-        }
-        decayService.decayAll(events);
-        log.info("[RiskMaintenance] Refreshed decayed scores for {} risk event(s)", events.size());
+        decayService.refreshAllInChunks();
     }
 }

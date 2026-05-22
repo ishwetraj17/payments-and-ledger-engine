@@ -36,6 +36,13 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
                                                                  LocalDateTime start,
                                                                  LocalDateTime end);
 
+    /** DB-level SUM of captured payment amounts in a time window — avoids loading all rows into memory. */
+    @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.status = :status AND p.capturedAt BETWEEN :start AND :end")
+    java.math.BigDecimal sumAmountByStatusAndCapturedAtBetween(
+            @Param("status") PaymentStatus status,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end);
+
     // ── Phase 11: integrity-check queries ────────────────────────────────────
     /** All payments with the given status — used by integrity checkers. */
     List<Payment> findByStatus(PaymentStatus status);

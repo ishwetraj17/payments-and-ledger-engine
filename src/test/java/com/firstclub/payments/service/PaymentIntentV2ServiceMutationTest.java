@@ -34,6 +34,7 @@ import com.firstclub.payments.routing.service.PaymentRoutingService;
 import com.firstclub.payments.service.impl.PaymentIntentV2ServiceImpl;
 import com.firstclub.risk.dto.RiskDecisionResponseDTO;
 import com.firstclub.risk.entity.RiskAction;
+import com.firstclub.risk.service.ClientIpExtractor;
 import com.firstclub.risk.service.RiskDecisionService;
 import com.firstclub.risk.service.RiskViolationException;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,6 +92,7 @@ class PaymentIntentV2ServiceMutationTest {
     @Mock private PaymentGatewayCallService gatewayCallService;
     @Mock private PaymentOutcomeReconciler paymentOutcomeReconciler;
     @Mock private PlatformTransactionManager transactionManager;
+    @Mock private ClientIpExtractor clientIpExtractor;
 
     @InjectMocks
     private PaymentIntentV2ServiceImpl service;

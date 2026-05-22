@@ -51,7 +51,6 @@ public class CausationCorrelationIntegrityChecker implements IntegrityChecker {
 
     @Override
     @Transactional(readOnly = true)
-    @SuppressWarnings("unchecked")
     public IntegrityCheckResult run(@Nullable Long merchantId) {
         LocalDateTime since = LocalDateTime.now().minusDays(LOOK_BACK_DAYS);
 

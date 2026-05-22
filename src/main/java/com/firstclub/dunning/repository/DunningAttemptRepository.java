@@ -149,6 +149,34 @@ public interface DunningAttemptRepository extends JpaRepository<DunningAttempt, 
     List<DunningAttempt> findLeaseExpiredV1Attempts(@Param("now") LocalDateTime now);
 
     /**
+     * Recovery query: finds V2 attempts stuck in {@code IN_PROGRESS} with no PI
+     * (Phase A crashed before persisting the PI) and older than {@code threshold}.
+     */
+    @Query(value = """
+            SELECT * FROM dunning_attempts
+            WHERE dunning_policy_id IS NOT NULL
+              AND status = 'IN_PROGRESS'
+              AND pi_id IS NULL
+              AND updated_at <= :threshold
+            ORDER BY updated_at
+            """, nativeQuery = true)
+    List<DunningAttempt> findStaleInProgressV2Attempts(@Param("threshold") LocalDateTime threshold);
+
+    /**
+     * Recovery query: finds V2 attempts that are {@code IN_PROGRESS} and whose
+     * {@code lease_expires_at} has passed.
+     */
+    @Query(value = """
+            SELECT * FROM dunning_attempts
+            WHERE dunning_policy_id IS NOT NULL
+              AND status = 'IN_PROGRESS'
+              AND lease_expires_at IS NOT NULL
+              AND lease_expires_at < :now
+            ORDER BY lease_expires_at
+            """, nativeQuery = true)
+    List<DunningAttempt> findLeaseExpiredV2Attempts(@Param("now") LocalDateTime now);
+
+    /**
      * P4 reconciliation scan: returns recent V1 attempts updated within the given window,
      * capped at {@code limit} rows, ordered newest-first.
      *

@@ -1,38 +1,55 @@
 package com.firstclub.platform.idempotency;
 
+import com.firstclub.platform.datasource.WorkloadBound;
+import com.firstclub.platform.datasource.WorkloadType;
+import com.firstclub.platform.retention.TableRetentionService;
+import com.firstclub.platform.scheduler.PrimaryOnlySchedulerGuard;
+import com.firstclub.platform.scheduler.SchedulerMetrics;
+import com.firstclub.platform.scheduler.lock.SchedulerLockService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
 /**
  * Nightly job that removes expired idempotency keys from the database.
  *
- * <p>Runs at 03:00 every day.  Keys are considered expired when their
- * {@code expires_at} timestamp is in the past (default TTL = 24 h, as set on
- * the {@link com.firstclub.platform.idempotency.annotation.Idempotent}
- * annotation).
+ * <p>Cluster-safe: uses {@link PrimaryOnlySchedulerGuard} + {@link SchedulerLockService}
+ * to ensure only one pod runs this job per cron fire.  Without the lock, every pod
+ * would attempt concurrent batch deletes against the same rows.
  */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class IdempotencyCleanupJob {
 
-    private final IdempotencyKeyRepository repository;
+    private static final String SCHEDULER_NAME = "idempotency-expiry-cleanup";
 
-    /**
-     * Deletes all idempotency records whose TTL has elapsed.
-     * Runs daily at 03:00 AM.
-     */
+    private final TableRetentionService    retentionService;
+    private final PrimaryOnlySchedulerGuard primaryOnlyGuard;
+    private final SchedulerLockService     schedulerLockService;
+    private final SchedulerMetrics         schedulerMetrics;
+
     @Scheduled(cron = "0 0 3 * * *")
-    @Transactional
+    @WorkloadBound(WorkloadType.SCHEDULER)
     public void deleteExpiredKeys() {
-        LocalDateTime now = LocalDateTime.now();
-        log.info("Running idempotency key expiry cleanup at {}", now);
-        int deleted = repository.deleteExpiredBefore(now);
-        log.info("Idempotency cleanup complete: {} expired record(s) removed", deleted);
+        if (!primaryOnlyGuard.canRunScheduler(SCHEDULER_NAME)) {
+            schedulerMetrics.recordSkip(SCHEDULER_NAME);
+            return;
+        }
+        if (!schedulerLockService.tryAcquireForBatch(SCHEDULER_NAME)) {
+            schedulerMetrics.recordSkip(SCHEDULER_NAME);
+            log.debug("[{}] advisory lock not acquired — skipping", SCHEDULER_NAME);
+            return;
+        }
+
+        schedulerMetrics.run(SCHEDULER_NAME, () -> {
+            LocalDateTime now = LocalDateTime.now();
+            log.info("[{}] running idempotency expiry cleanup at {}", SCHEDULER_NAME, now);
+            int deleted = retentionService.purgeExpiredIdempotencyKeys(now);
+            log.info("[{}] complete — {} expired record(s) removed", SCHEDULER_NAME, deleted);
+        });
     }
 }

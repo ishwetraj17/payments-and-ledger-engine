@@ -14,9 +14,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -187,6 +189,7 @@ class Phase13SchemaVersioningTests {
     class ReplaySafetyServiceTests {
 
         @Mock DomainEventRepository domainEventRepository;
+        @Spy  SimpleMeterRegistry   meterRegistry = new SimpleMeterRegistry();
         @InjectMocks ReplaySafetyService replaySafetyService;
 
         @Test

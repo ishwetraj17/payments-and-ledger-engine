@@ -15,7 +15,9 @@ import com.firstclub.dunning.entity.DunningTerminalStatus;
 import com.firstclub.dunning.entity.SubscriptionPaymentPreference;
 import com.firstclub.dunning.port.PaymentGatewayPort;
 import com.firstclub.dunning.port.PaymentGatewayPort.ChargeResult;
+import com.firstclub.dunning.entity.DunningExecutionLog;
 import com.firstclub.dunning.repository.DunningAttemptRepository;
+import com.firstclub.dunning.repository.DunningExecutionLogRepository;
 import com.firstclub.dunning.repository.DunningPolicyRepository;
 import com.firstclub.dunning.repository.SubscriptionPaymentPreferenceRepository;
 import com.firstclub.dunning.service.impl.DunningServiceV2Impl;
@@ -83,6 +85,7 @@ class DunningServiceV2MutationTest {
     @Mock private PlatformTransactionManager              transactionManager;
     @Mock private MeterRegistry                           meterRegistry;
     @Mock private Counter                                 counter;
+    @Mock private DunningExecutionLogRepository           executionLogRepository;
 
     @InjectMocks
     private DunningServiceV2Impl service;
@@ -152,6 +155,12 @@ class DunningServiceV2MutationTest {
         // TransactionTemplate executes callbacks synchronously against the mocked manager.
         lenient().when(transactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         lenient().when(meterRegistry.counter(anyString(), any(String[].class))).thenReturn(counter);
+
+        // Stub execution log repo so Phase A succeeds and Phase C is a no-op
+        DunningExecutionLog savedLog = DunningExecutionLog.builder()
+                .id(9999L).idempotencyKey("stub").state(DunningExecutionLog.ExecutionState.INITIATED).build();
+        lenient().when(executionLogRepository.save(any(DunningExecutionLog.class))).thenReturn(savedLog);
+        lenient().when(executionLogRepository.findById(anyLong())).thenReturn(java.util.Optional.empty());
     }
 
     // ══════════════════════════════════════════════════════════════════════════

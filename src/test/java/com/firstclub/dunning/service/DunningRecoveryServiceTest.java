@@ -62,8 +62,8 @@ class DunningRecoveryServiceTest {
     class RecoverStaleInitiated {
 
         @Test
-        @DisplayName("stale INITIATED log — marks log FAILED and resets attempt to SCHEDULED with null piId")
-        void staleInitiatedLog_resetsAttemptAndMarksLogFailed() {
+        @DisplayName("stale INITIATED log with piId set — marks log FAILED and attempt FAILED (double-charge risk)")
+        void staleInitiatedLog_withPiId_haltsWithDoubleChargeRisk() {
             LocalDateTime staleTime = LocalDateTime.now()
                     .minusMinutes(DunningRecoveryService.STALE_INITIATED_MINUTES + 5);
 
@@ -95,7 +95,49 @@ class DunningRecoveryServiceTest {
             verify(executionLogRepository).save(logCap.capture());
             assertThat(logCap.getValue().getState()).isEqualTo(ExecutionState.FAILED);
 
-            // Attempt must be reset to SCHEDULED with piId cleared
+            // Attempt must be marked FAILED (not reset to SCHEDULED) because piId is set —
+            // Phase B may have succeeded and resetting would cause a double charge.
+            ArgumentCaptor<DunningAttempt> attCap = ArgumentCaptor.forClass(DunningAttempt.class);
+            verify(dunningAttemptRepository).save(attCap.capture());
+            assertThat(attCap.getValue().getStatus()).isEqualTo(DunningStatus.FAILED);
+            assertThat(attCap.getValue().getPiId()).isEqualTo(300L);
+            assertThat(attCap.getValue().getLastError()).contains("RECOVERY_DOUBLE_CHARGE_RISK");
+        }
+
+        @Test
+        @DisplayName("stale INITIATED log with null piId — safely resets attempt to SCHEDULED")
+        void staleInitiatedLog_withNullPiId_safelyResetsToScheduled() {
+            LocalDateTime staleTime = LocalDateTime.now()
+                    .minusMinutes(DunningRecoveryService.STALE_INITIATED_MINUTES + 5);
+
+            DunningExecutionLog initiatedLog = DunningExecutionLog.builder()
+                    .id(10L).attemptId(200L).piId(null)
+                    .idempotencyKey("dunning:v1:200:0")
+                    .state(ExecutionState.INITIATED)
+                    .updatedAt(staleTime)
+                    .build();
+
+            DunningAttempt inProgressAttempt = DunningAttempt.builder()
+                    .id(200L).subscriptionId(20L).invoiceId(60L)
+                    .status(DunningStatus.IN_PROGRESS).piId(null)
+                    .updatedAt(staleTime)
+                    .build();
+
+            when(executionLogRepository.findByStateAndUpdatedAtBefore(eq(ExecutionState.INITIATED), any()))
+                    .thenReturn(List.of(initiatedLog));
+            when(executionLogRepository.findById(10L))
+                    .thenReturn(Optional.of(initiatedLog));
+            when(dunningAttemptRepository.findById(200L))
+                    .thenReturn(Optional.of(inProgressAttempt));
+
+            recoveryService.recoverStaleInitiated();
+
+            ArgumentCaptor<DunningExecutionLog> logCap =
+                    ArgumentCaptor.forClass(DunningExecutionLog.class);
+            verify(executionLogRepository).save(logCap.capture());
+            assertThat(logCap.getValue().getState()).isEqualTo(ExecutionState.FAILED);
+
+            // piId is null → no gateway call was made → safe to reset to SCHEDULED
             ArgumentCaptor<DunningAttempt> attCap = ArgumentCaptor.forClass(DunningAttempt.class);
             verify(dunningAttemptRepository).save(attCap.capture());
             assertThat(attCap.getValue().getStatus()).isEqualTo(DunningStatus.SCHEDULED);
@@ -376,8 +418,8 @@ class DunningRecoveryServiceTest {
     class RecoveryStressTesting {
 
         @Test
-        @DisplayName("bulk 100 stale INITIATED logs — all recovered: logs marked FAILED, attempts reset to SCHEDULED")
-        void bulk_100_staleInitiatedLogs_allRecovered() {
+        @DisplayName("bulk 100 stale INITIATED logs with piId set — all logs FAILED, all attempts FAILED (double-charge risk)")
+        void bulk_100_staleInitiatedLogs_withPiId_allHaltedAsFailed() {
             LocalDateTime staleTime = LocalDateTime.now()
                     .minusMinutes(DunningRecoveryService.STALE_INITIATED_MINUTES + 5);
 
@@ -422,10 +464,13 @@ class DunningRecoveryServiceTest {
             assertThat(logCap.getAllValues())
                     .allMatch(l -> l.getState() == ExecutionState.FAILED);
 
+            // All attempts have piId set → all halted as FAILED to avoid double-charge
             ArgumentCaptor<DunningAttempt> attCap = ArgumentCaptor.forClass(DunningAttempt.class);
             verify(dunningAttemptRepository, times(100)).save(attCap.capture());
             assertThat(attCap.getAllValues())
-                    .allMatch(a -> a.getStatus() == DunningStatus.SCHEDULED && a.getPiId() == null);
+                    .allMatch(a -> a.getStatus() == DunningStatus.FAILED
+                            && a.getLastError() != null
+                            && a.getLastError().contains("RECOVERY_DOUBLE_CHARGE_RISK"));
         }
 
         @Test
@@ -464,16 +509,17 @@ class DunningRecoveryServiceTest {
 
             recoveryService.recoverStaleInitiated();
 
-            // Only the truly stale log (id=10) is marked FAILED and its attempt reset
+            // Only the truly stale log (id=10) is marked FAILED and its attempt processed
             ArgumentCaptor<DunningExecutionLog> logCap = ArgumentCaptor.forClass(DunningExecutionLog.class);
             verify(executionLogRepository, times(1)).save(logCap.capture());
             assertThat(logCap.getValue().getId()).isEqualTo(10L);
             assertThat(logCap.getValue().getState()).isEqualTo(ExecutionState.FAILED);
 
+            // Attempt 200 has piId=300L set → halted as FAILED (double-charge risk)
             ArgumentCaptor<DunningAttempt> attCap = ArgumentCaptor.forClass(DunningAttempt.class);
             verify(dunningAttemptRepository, times(1)).save(attCap.capture());
-            assertThat(attCap.getValue().getStatus()).isEqualTo(DunningStatus.SCHEDULED);
-            assertThat(attCap.getValue().getPiId()).isNull();
+            assertThat(attCap.getValue().getStatus()).isEqualTo(DunningStatus.FAILED);
+            assertThat(attCap.getValue().getLastError()).contains("RECOVERY_DOUBLE_CHARGE_RISK");
         }
 
         @Test
@@ -577,16 +623,24 @@ class DunningRecoveryServiceTest {
 
             recoveryService.recoverAll();
 
-            // Path 1: execution log 10 marked FAILED, attempt 200 reset to SCHEDULED
+            // Path 1: execution log 10 marked FAILED
             ArgumentCaptor<DunningExecutionLog> logCap = ArgumentCaptor.forClass(DunningExecutionLog.class);
             verify(executionLogRepository).save(logCap.capture());
             assertThat(logCap.getValue().getState()).isEqualTo(ExecutionState.FAILED);
 
-            // Path 2: attempt 201 reset to SCHEDULED
             ArgumentCaptor<DunningAttempt> attCap = ArgumentCaptor.forClass(DunningAttempt.class);
             verify(dunningAttemptRepository, times(2)).save(attCap.capture());
-            assertThat(attCap.getAllValues())
-                    .allMatch(a -> a.getStatus() == DunningStatus.SCHEDULED);
+
+            // Attempt 200: piId=300L set → FAILED (double-charge risk, cannot blindly reschedule)
+            DunningAttempt att200 = attCap.getAllValues().stream()
+                    .filter(a -> a.getId().equals(200L)).findFirst().orElseThrow();
+            assertThat(att200.getStatus()).isEqualTo(DunningStatus.FAILED);
+            assertThat(att200.getLastError()).contains("RECOVERY_DOUBLE_CHARGE_RISK");
+
+            // Attempt 201: piId null → SCHEDULED (no gateway call was made, safe to retry)
+            DunningAttempt att201 = attCap.getAllValues().stream()
+                    .filter(a -> a.getId().equals(201L)).findFirst().orElseThrow();
+            assertThat(att201.getStatus()).isEqualTo(DunningStatus.SCHEDULED);
         }
     }
 }

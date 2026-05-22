@@ -73,6 +73,7 @@ public class DunningRecoveryService {
     public void recoverAll() {
         recoverStaleInitiated();
         resetStaleInProgress();
+        resetStaleV2InProgress();
     }
 
     // ── Scenario 1: stale INITIATED execution logs ────────────────────────────
@@ -151,6 +152,52 @@ public class DunningRecoveryService {
         }
     }
 
+    // ── Scenario 3: stale V2 IN_PROGRESS attempts ────────────────────────────
+
+    /**
+     * Recovers V2 attempts stuck in {@code IN_PROGRESS} due to node crashes.
+     *
+     * <p>V2 recovery mirrors V1 logic but targets policy-driven (V2) attempts.
+     * Two paths:
+     * <ul>
+     *   <li><b>Null-PI stale</b> — Phase A crashed before persisting the PI; no
+     *       gateway call was made, safe to reset to SCHEDULED.</li>
+     *   <li><b>Lease-expired + piId</b> — Phase A completed but the node died before
+     *       Phase B/C.  If no execution log exists the gateway was never called; reset
+     *       to SCHEDULED.  If an execution log exists (INITIATED state), the existing
+     *       {@link #recoverStaleInitiated()} path handles it and marks the attempt FAILED
+     *       due to double-charge risk — skip here.</li>
+     * </ul>
+     */
+    void resetStaleV2InProgress() {
+        LocalDateTime threshold = LocalDateTime.now().minusMinutes(STALE_IN_PROGRESS_MINUTES);
+        LocalDateTime now       = LocalDateTime.now();
+
+        List<DunningAttempt> staleNoPi    = dunningAttemptRepository.findStaleInProgressV2Attempts(threshold);
+        List<DunningAttempt> leaseExpired = dunningAttemptRepository.findLeaseExpiredV2Attempts(now);
+
+        Map<Long, DunningAttempt> merged = new LinkedHashMap<>();
+        staleNoPi.forEach(a -> merged.put(a.getId(), a));
+        leaseExpired.forEach(a -> merged.putIfAbsent(a.getId(), a));
+        List<DunningAttempt> stale = new ArrayList<>(merged.values());
+
+        if (stale.isEmpty()) {
+            log.debug("Recovery: no stale IN_PROGRESS V2 attempt(s) found");
+            return;
+        }
+        log.warn("Recovery: found {} stale IN_PROGRESS V2 attempt(s) (null-pi={} lease-expired={}) — resetting",
+                stale.size(), staleNoPi.size(), leaseExpired.size());
+
+        for (DunningAttempt attempt : stale) {
+            try {
+                resetToScheduled(attempt);
+            } catch (Exception e) {
+                log.error("Recovery: failed to reset stale V2 IN_PROGRESS attempt {}: {}",
+                        attempt.getId(), e.getMessage(), e);
+            }
+        }
+    }
+
     // ── Internal reset helpers ────────────────────────────────────────────────
 
     private void resetInitiatedLog(DunningExecutionLog execLog) {
@@ -174,12 +221,35 @@ public class DunningRecoveryService {
 
             dunningAttemptRepository.findById(fresh.getAttemptId()).ifPresent(attempt -> {
                 if (attempt.getStatus() == DunningAttempt.DunningStatus.IN_PROGRESS) {
-                    attempt.setStatus(DunningAttempt.DunningStatus.SCHEDULED);
-                    attempt.setPiId(null); // force fresh PI on next cycle
-                    dunningAttemptRepository.save(attempt);
-                    dunningMetrics.incrementRecoveryAttemptReset(REASON_STALE_INITIATED_NO_FRESH_MATCH);
-                    log.info("Recovery: reset attempt {} to SCHEDULED (stale INITIATED log {}) [reason={}]",
-                            attempt.getId(), fresh.getId(), REASON_STALE_INITIATED_NO_FRESH_MATCH);
+                    if (attempt.getPiId() != null) {
+                        // Phase A completed (PI was created and piId persisted) and Phase B
+                        // was attempted (execution log in INITIATED).  We do not know whether
+                        // the gateway charged the customer.  Resetting to SCHEDULED here risks
+                        // a double charge on the next cycle.  Mark the attempt FAILED instead
+                        // and require a human operator (or reconciliation job) to verify the
+                        // gateway PI state before re-scheduling.
+                        attempt.setStatus(DunningAttempt.DunningStatus.FAILED);
+                        attempt.setLastError(
+                                "RECOVERY_DOUBLE_CHARGE_RISK: stale INITIATED execution log for piId="
+                                + attempt.getPiId()
+                                + ". Gateway charge outcome is unknown. "
+                                + "Verify gateway PI status before re-scheduling.");
+                        dunningAttemptRepository.save(attempt);
+                        dunningMetrics.incrementRecoveryAttemptReset("double_charge_risk_halted");
+                        log.error("CRITICAL: Recovery halted for attempt {} — piId={} is set on a stale " +
+                                "INITIATED log, gateway charge outcome unknown. Manual resolution required. " +
+                                "Log={} [reason=double_charge_risk_halted]",
+                                attempt.getId(), attempt.getPiId(), fresh.getId());
+                    } else {
+                        // piId is null: Phase A had not yet persisted the PI, so no gateway call
+                        // was ever made.  Safe to reset to SCHEDULED.
+                        attempt.setStatus(DunningAttempt.DunningStatus.SCHEDULED);
+                        attempt.setPiId(null);
+                        dunningAttemptRepository.save(attempt);
+                        dunningMetrics.incrementRecoveryAttemptReset(REASON_STALE_INITIATED_NO_FRESH_MATCH);
+                        log.info("Recovery: reset attempt {} to SCHEDULED (stale INITIATED log {}, no piId) [reason={}]",
+                                attempt.getId(), fresh.getId(), REASON_STALE_INITIATED_NO_FRESH_MATCH);
+                    }
                 }
             });
             return null;

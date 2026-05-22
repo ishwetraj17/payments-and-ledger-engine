@@ -32,6 +32,8 @@ import com.firstclub.platform.redis.RedisKeyFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import com.firstclub.platform.lock.LockAcquisitionResult;
+import com.firstclub.platform.lock.LockHandle;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
@@ -154,8 +156,16 @@ class RefundDisputeHardeningTest {
         @Mock private ObjectProvider<StringRedisTemplate> redisProvider;
         @Mock private RefundMutationGuard              refundMutationGuard;
         @Mock private PaymentCapacityInvariantService  invariantService;
+        @Mock private com.firstclub.platform.lock.DistributedLockService distributedLockService;
+        @Mock private LockHandle lockHandle;
 
         @InjectMocks private RefundServiceV2Impl service;
+
+        @org.junit.jupiter.api.BeforeEach
+        void stubLock() {
+            lenient().when(distributedLockService.tryAcquire(any(), any(), any()))
+                     .thenReturn(LockAcquisitionResult.acquired(lockHandle));
+        }
 
         @Test
         @DisplayName("fingerprint is stored on the created refund row")

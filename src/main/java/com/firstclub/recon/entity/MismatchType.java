@@ -17,5 +17,9 @@ public enum MismatchType {
     /** Gateway confirmed a payment but no local invoice record exists. Critical. */
     ORPHAN_GATEWAY_PAYMENT,
     /** More than one settlement batch exists for the same merchant+date. Critical. */
-    DUPLICATE_SETTLEMENT
+    DUPLICATE_SETTLEMENT,
+    /** A captured Payment has no corresponding PAYMENT_CAPTURED ledger entry. Critical. */
+    MISSING_LEDGER_ENTRY,
+    /** A DunningExecutionLog row has been in INITIATED state beyond the stale threshold. */
+    STALE_INITIATED_DUNNING
 }

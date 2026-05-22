@@ -32,6 +32,7 @@ import com.firstclub.payments.gateway.PaymentGatewayCallService;
 import com.firstclub.payments.recovery.PaymentOutcomeReconciler;
 import com.firstclub.risk.dto.RiskDecisionResponseDTO;
 import com.firstclub.risk.entity.RiskAction;
+import com.firstclub.risk.service.ClientIpExtractor;
 import com.firstclub.risk.service.RiskDecisionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -71,6 +72,7 @@ class PaymentIntentV2ServiceTest {
     @Mock private PaymentGatewayCallService gatewayCallService;
     @Mock private PaymentOutcomeReconciler paymentOutcomeReconciler;
     @Mock private PlatformTransactionManager transactionManager;
+    @Mock private ClientIpExtractor clientIpExtractor;
 
     @InjectMocks
     private PaymentIntentV2ServiceImpl service;

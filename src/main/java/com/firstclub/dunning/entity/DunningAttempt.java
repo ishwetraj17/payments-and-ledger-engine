@@ -23,6 +23,11 @@ public class DunningAttempt {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    @Column(name = "version", nullable = false)
+    @Builder.Default
+    private Long version = 0L;
+
     /** Plain FK — not a JPA association to keep the entity self-contained. */
     @Column(name = "subscription_id", nullable = false)
     private Long subscriptionId;

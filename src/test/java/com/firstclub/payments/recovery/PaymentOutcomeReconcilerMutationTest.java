@@ -47,10 +47,11 @@ import static org.mockito.Mockito.when;
 @DisplayName("PaymentOutcomeReconciler — Mutation-killing tests")
 class PaymentOutcomeReconcilerMutationTest {
 
-    @Mock private GatewayStatusResolver gatewayStatusResolver;
-    @Mock private PaymentAttemptService paymentAttemptService;
-    @Mock private PaymentAttemptRepository paymentAttemptRepository;
-    @Mock private PaymentIntentV2Repository paymentIntentV2Repository;
+    @Mock private GatewayStatusResolver         gatewayStatusResolver;
+    @Mock private PaymentAttemptService         paymentAttemptService;
+    @Mock private PaymentAttemptRepository      paymentAttemptRepository;
+    @Mock private PaymentIntentV2Repository     paymentIntentV2Repository;
+    @Mock private UnknownOutcomeRecoveryMetrics recoveryMetrics;
 
     @InjectMocks
     private PaymentOutcomeReconciler reconciler;

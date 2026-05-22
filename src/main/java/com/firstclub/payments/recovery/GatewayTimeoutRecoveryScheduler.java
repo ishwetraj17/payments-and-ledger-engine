@@ -1,8 +1,7 @@
 package com.firstclub.payments.recovery;
 
-import com.firstclub.payments.entity.PaymentAttempt;
-import com.firstclub.payments.entity.PaymentAttemptStatus;
-import com.firstclub.payments.repository.PaymentAttemptRepository;
+import com.firstclub.platform.datasource.WorkloadBound;
+import com.firstclub.platform.datasource.WorkloadType;
 import com.firstclub.platform.scheduler.PrimaryOnlySchedulerGuard;
 import com.firstclub.platform.scheduler.lock.SchedulerLockService;
 import lombok.RequiredArgsConstructor;
@@ -13,7 +12,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 /**
  * Scheduled recovery job that re-queries gateway status for payment attempts
@@ -42,9 +40,8 @@ public class GatewayTimeoutRecoveryScheduler {
 
     private static final String SCHEDULER_NAME = "gateway-timeout-recovery";
 
-    private final PaymentAttemptRepository paymentAttemptRepository;
-    private final PaymentOutcomeReconciler paymentOutcomeReconciler;
-    private final SchedulerLockService schedulerLockService;
+    private final PaymentOutcomeReconciler  paymentOutcomeReconciler;
+    private final SchedulerLockService      schedulerLockService;
     private final PrimaryOnlySchedulerGuard primaryOnlySchedulerGuard;
 
     @Value("${payments.gateway.recovery.stale-threshold-minutes:2}")
@@ -53,16 +50,15 @@ public class GatewayTimeoutRecoveryScheduler {
     /**
      * Runs every {@code payments.gateway.recovery.interval} (default 5 minutes).
      *
-     * <p>For each stale UNKNOWN attempt:
-     * <ol>
-     *   <li>Delegates to {@link PaymentOutcomeReconciler#reconcile} which runs
-     *       in its own {@code REQUIRES_NEW} transaction.</li>
-     *   <li>Logs the outcome; exceptions per attempt are swallowed so one bad
-     *       attempt does not abort the whole batch.</li>
-     * </ol>
+     * <p>Thin coordinator: acquires the advisory xact lock, then delegates to
+     * {@link PaymentOutcomeReconciler#recoverAll} which is {@code NOT_SUPPORTED}.
+     * The parked connection holds the advisory lock while each per-attempt
+     * reconcile runs in its own short transaction with the gateway call outside
+     * any connection lease.
      */
     @Scheduled(fixedDelayString = "${payments.gateway.recovery.interval:PT5M}")
     @Transactional
+    @WorkloadBound(WorkloadType.SCHEDULER)
     public void recoverTimeoutAttempts() {
         if (!primaryOnlySchedulerGuard.canRunScheduler(SCHEDULER_NAME)) {
             return;
@@ -71,32 +67,7 @@ public class GatewayTimeoutRecoveryScheduler {
             log.debug("[{}] advisory lock not acquired — another node is running this batch", SCHEDULER_NAME);
             return;
         }
-
         LocalDateTime threshold = LocalDateTime.now().minusMinutes(staleThresholdMinutes);
-        List<PaymentAttempt> staleAttempts =
-                paymentAttemptRepository.findByStatusAndStartedAtBefore(
-                        PaymentAttemptStatus.UNKNOWN, threshold);
-
-        if (staleAttempts.isEmpty()) {
-            log.debug("[{}] no stale UNKNOWN attempts found", SCHEDULER_NAME);
-            return;
-        }
-
-        log.info("[{}] Found {} stale UNKNOWN attempt(s) to reconcile", SCHEDULER_NAME, staleAttempts.size());
-
-        int succeeded = 0;
-        int failed = 0;
-        for (PaymentAttempt attempt : staleAttempts) {
-            try {
-                paymentOutcomeReconciler.reconcile(attempt);
-                succeeded++;
-            } catch (Exception ex) {
-                failed++;
-                log.error("[{}] Failed to reconcile attempt {}: {}",
-                        SCHEDULER_NAME, attempt.getId(), ex.getMessage(), ex);
-            }
-        }
-
-        log.info("[{}] Batch complete — reconciled={} errors={}", SCHEDULER_NAME, succeeded, failed);
+        paymentOutcomeReconciler.recoverAll(threshold);
     }
 }

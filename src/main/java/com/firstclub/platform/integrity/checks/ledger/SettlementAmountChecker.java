@@ -59,7 +59,6 @@ public class SettlementAmountChecker implements IntegrityChecker {
 
     @Override
     @Transactional(readOnly = true)
-    @SuppressWarnings("unchecked")
     public IntegrityCheckResult run(@Nullable Long merchantId) {
         List<SettlementBatch> batches;
         if (merchantId != null) {

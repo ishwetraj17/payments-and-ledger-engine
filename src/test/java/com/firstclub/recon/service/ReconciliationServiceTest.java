@@ -3,16 +3,22 @@ package com.firstclub.recon.service;
 import com.firstclub.billing.entity.Invoice;
 import com.firstclub.billing.model.InvoiceStatus;
 import com.firstclub.billing.repository.InvoiceRepository;
+import com.firstclub.dunning.entity.DunningExecutionLog;
+import com.firstclub.dunning.repository.DunningExecutionLogRepository;
+import com.firstclub.ledger.entity.LedgerReferenceType;
+import com.firstclub.ledger.repository.LedgerEntryRepository;
 import com.firstclub.payments.entity.Payment;
 import com.firstclub.payments.entity.PaymentIntent;
 import com.firstclub.payments.entity.PaymentStatus;
 import com.firstclub.payments.repository.PaymentIntentRepository;
 import com.firstclub.payments.repository.PaymentRepository;
+import com.firstclub.platform.metrics.FinancialIntegrityMetrics;
 import com.firstclub.recon.dto.ReconReportDTO;
 import com.firstclub.recon.entity.MismatchType;
 import com.firstclub.recon.entity.ReconReport;
 import com.firstclub.recon.repository.ReconMismatchRepository;
 import com.firstclub.recon.repository.ReconReportRepository;
+import io.micrometer.core.instrument.Counter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -37,11 +43,14 @@ import static org.mockito.Mockito.*;
 @DisplayName("ReconciliationService Unit Tests")
 class ReconciliationServiceTest {
 
-    @Mock private InvoiceRepository       invoiceRepository;
-    @Mock private PaymentRepository       paymentRepository;
-    @Mock private PaymentIntentRepository paymentIntentRepository;
-    @Mock private ReconReportRepository   reconReportRepository;
-    @Mock private ReconMismatchRepository reconMismatchRepository;
+    @Mock private InvoiceRepository             invoiceRepository;
+    @Mock private PaymentRepository             paymentRepository;
+    @Mock private PaymentIntentRepository       paymentIntentRepository;
+    @Mock private ReconReportRepository         reconReportRepository;
+    @Mock private ReconMismatchRepository       reconMismatchRepository;
+    @Mock private LedgerEntryRepository         ledgerEntryRepository;
+    @Mock private DunningExecutionLogRepository executionLogRepository;
+    @Mock private FinancialIntegrityMetrics     integrityMetrics;
 
     @InjectMocks
     private ReconciliationService service;
@@ -64,6 +73,18 @@ class ReconciliationServiceTest {
         });
         when(reconMismatchRepository.findByReportId(anyLong())).thenReturn(List.of());
         when(reconMismatchRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+
+        // New dependencies added by Phase 1 hardening
+        lenient().when(ledgerEntryRepository.findByReferenceTypeAndReferenceId(
+                any(LedgerReferenceType.class), anyLong())).thenReturn(List.of());
+        lenient().when(executionLogRepository.findByStateAndUpdatedAtBefore(
+                any(DunningExecutionLog.ExecutionState.class), any())).thenReturn(List.of());
+
+        // Integrity metrics counters — stub the chain so increment() is a no-op
+        Counter noopCounter = mock(Counter.class);
+        lenient().when(integrityMetrics.getReconMismatch()).thenReturn(noopCounter);
+        lenient().when(integrityMetrics.getReconMissingLedgerEntry()).thenReturn(noopCounter);
+        lenient().when(integrityMetrics.getReconStaleDunning()).thenReturn(noopCounter);
     }
 
     // -------------------------------------------------------------------------
@@ -124,9 +145,12 @@ class ReconciliationServiceTest {
 
             ReconReportDTO report = service.runForDate(TODAY);
 
-            assertThat(report.getMismatchCount()).isEqualTo(1);
-            assertThat(report.getMismatches().get(0).getType()).isEqualTo(MismatchType.PAYMENT_NO_INVOICE);
-            assertThat(report.getMismatches().get(0).getPaymentId()).isEqualTo(20L);
+            // PAYMENT_NO_INVOICE must be present; MISSING_LEDGER_ENTRY may also appear
+            // since payment 20 has no ledger entry in this stub
+            boolean hasPaymentNoInvoice = report.getMismatches().stream()
+                    .anyMatch(m -> m.getType() == MismatchType.PAYMENT_NO_INVOICE
+                               && Long.valueOf(20L).equals(m.getPaymentId()));
+            assertThat(hasPaymentNoInvoice).as("PAYMENT_NO_INVOICE mismatch expected for payment 20").isTrue();
         }
     }
 
@@ -236,6 +260,9 @@ class ReconciliationServiceTest {
                     .thenReturn(List.of(payment));
             when(paymentIntentRepository.findByInvoiceId(50L)).thenReturn(List.of(pi));
             when(paymentIntentRepository.findById(9L)).thenReturn(Optional.of(pi));
+            // Stub ledger entry to exist so no MISSING_LEDGER_ENTRY mismatch is generated
+            when(ledgerEntryRepository.findByReferenceTypeAndReferenceId(LedgerReferenceType.PAYMENT, 51L))
+                    .thenReturn(List.of(mock(com.firstclub.ledger.entity.LedgerEntry.class)));
 
             ReconReportDTO report = service.runForDate(TODAY);
 
@@ -259,7 +286,9 @@ class ReconciliationServiceTest {
             ReconReport existing = ReconReport.builder()
                     .id(100L).reportDate(TODAY)
                     .expectedTotal(BigDecimal.ZERO).actualTotal(BigDecimal.ZERO)
-                    .mismatchCount(5).build();
+                    .mismatchCount(5)
+                    .runState(com.firstclub.recon.entity.ReconRunState.FAILED) // FAILED → re-run triggered
+                    .build();
 
             when(reconReportRepository.findByReportDateForUpdate(TODAY)).thenReturn(Optional.of(existing));
             when(invoiceRepository.findByCreatedAtBetween(DAY_START, DAY_END)).thenReturn(List.of());

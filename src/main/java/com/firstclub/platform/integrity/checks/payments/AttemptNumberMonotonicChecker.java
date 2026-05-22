@@ -51,7 +51,6 @@ public class AttemptNumberMonotonicChecker implements IntegrityChecker {
 
     @Override
     @Transactional(readOnly = true)
-    @SuppressWarnings("unchecked")
     public IntegrityCheckResult run(@Nullable Long merchantId) {
         List<Long> intentIds;
         if (merchantId != null) {

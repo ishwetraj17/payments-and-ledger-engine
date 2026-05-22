@@ -50,7 +50,6 @@ public class NoDuplicateJournalChecker implements IntegrityChecker {
 
     @Override
     @Transactional(readOnly = true)
-    @SuppressWarnings("unchecked")
     public IntegrityCheckResult run(@Nullable Long merchantId) {
         // Find all PAYMENT_CAPTURED entries in the window
         List<LedgerEntry> captureEntries = entityManager.createQuery(

@@ -2,8 +2,6 @@ package com.firstclub.risk.scheduler;
 
 import com.firstclub.platform.scheduler.PrimaryOnlySchedulerGuard;
 import com.firstclub.platform.scheduler.lock.SchedulerLockService;
-import com.firstclub.risk.entity.RiskEvent;
-import com.firstclub.risk.repository.RiskEventRepository;
 import com.firstclub.risk.review.ManualReviewEscalationService;
 import com.firstclub.risk.scoring.RiskScoreDecayService;
 import org.junit.jupiter.api.DisplayName;
@@ -14,25 +12,26 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.List;
-
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link RiskMaintenanceScheduler} multi-instance safety.
+ * Unit tests for {@link RiskMaintenanceScheduler} guard conditions and delegation.
+ *
+ * <p>After Phase 3B the scheduler is a thin coordinator: it acquires the advisory
+ * lock and delegates to {@link RiskScoreDecayService#refreshAllInChunks()}.
+ * Chunk pagination logic is tested in {@code RiskScoreDecayServicePhase3BTest}.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("RiskMaintenanceScheduler — Guard conditions")
 class RiskMaintenanceSchedulerTest {
 
     @Mock private ManualReviewEscalationService escalationService;
-    @Mock private RiskScoreDecayService decayService;
-    @Mock private RiskEventRepository riskEventRepository;
-    @Mock private SchedulerLockService schedulerLockService;
-    @Mock private PrimaryOnlySchedulerGuard primaryOnlySchedulerGuard;
+    @Mock private RiskScoreDecayService         decayService;
+    @Mock private SchedulerLockService          schedulerLockService;
+    @Mock private PrimaryOnlySchedulerGuard     primaryOnlySchedulerGuard;
 
     @InjectMocks private RiskMaintenanceScheduler scheduler;
 
@@ -87,7 +86,7 @@ class RiskMaintenanceSchedulerTest {
             scheduler.refreshDecayedScores();
 
             verify(schedulerLockService, never()).tryAcquireForBatch(any());
-            verify(riskEventRepository, never()).findByBaseScoreIsNotNull();
+            verify(decayService, never()).refreshAllInChunks();
         }
 
         @Test
@@ -98,20 +97,18 @@ class RiskMaintenanceSchedulerTest {
 
             scheduler.refreshDecayedScores();
 
-            verify(riskEventRepository, never()).findByBaseScoreIsNotNull();
+            verify(decayService, never()).refreshAllInChunks();
         }
 
         @Test
-        @DisplayName("refreshDecayedScores_primaryAndLockAcquired_invokesDecayService")
-        void decay_happyPath_invokesService() {
+        @DisplayName("refreshDecayedScores_primaryAndLockAcquired_delegatesToRefreshAllInChunks")
+        void decay_happyPath_delegatesToChunkedRefresh() {
             when(primaryOnlySchedulerGuard.canRunScheduler(any())).thenReturn(true);
             when(schedulerLockService.tryAcquireForBatch(any())).thenReturn(true);
-            RiskEvent event = new RiskEvent();
-            when(riskEventRepository.findByBaseScoreIsNotNull()).thenReturn(List.of(event));
 
             scheduler.refreshDecayedScores();
 
-            verify(decayService).decayAll(List.of(event));
+            verify(decayService).refreshAllInChunks();
         }
     }
 }

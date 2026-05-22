@@ -51,7 +51,6 @@ public class NoDuplicateRevenuePostingChecker implements IntegrityChecker {
 
     @Override
     @Transactional(readOnly = true)
-    @SuppressWarnings("unchecked")
     public IntegrityCheckResult run(@Nullable Long merchantId) {
         List<RevenueRecognitionSchedule> postedSchedules = entityManager.createQuery(
                 "SELECT s FROM RevenueRecognitionSchedule s WHERE s.status = :status "

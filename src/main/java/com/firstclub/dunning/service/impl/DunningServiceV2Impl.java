@@ -15,7 +15,10 @@ import com.firstclub.dunning.entity.DunningTerminalStatus;
 import com.firstclub.dunning.entity.SubscriptionPaymentPreference;
 import com.firstclub.dunning.port.PaymentGatewayPort;
 import com.firstclub.dunning.port.PaymentGatewayPort.ChargeResult;
+import com.firstclub.dunning.entity.DunningExecutionLog;
+import com.firstclub.dunning.entity.DunningExecutionLog.ExecutionState;
 import com.firstclub.dunning.repository.DunningAttemptRepository;
+import com.firstclub.dunning.repository.DunningExecutionLogRepository;
 import com.firstclub.dunning.repository.DunningPolicyRepository;
 import com.firstclub.dunning.repository.SubscriptionPaymentPreferenceRepository;
 import com.firstclub.dunning.service.DunningPolicyService;
@@ -26,6 +29,12 @@ import com.firstclub.events.service.DomainEventLog;
 import com.firstclub.membership.exception.MembershipException;
 import com.firstclub.payments.dto.PaymentIntentDTO;
 import com.firstclub.payments.service.PaymentIntentService;
+import com.firstclub.dunning.service.GatewayFallbackRouter;
+import com.firstclub.platform.observability.PaymentObservations;
+import io.micrometer.observation.Observation;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.lang.Nullable;
 import com.firstclub.subscription.entity.SubscriptionStatusV2;
 import com.firstclub.subscription.entity.SubscriptionV2;
 import com.firstclub.subscription.repository.SubscriptionV2Repository;
@@ -73,6 +82,7 @@ import java.util.Map;
 public class DunningServiceV2Impl implements DunningServiceV2 {
 
     private final DunningAttemptRepository                dunningAttemptRepository;
+    private final DunningExecutionLogRepository           executionLogRepository;
     private final DunningPolicyRepository                 dunningPolicyRepository;
     private final SubscriptionPaymentPreferenceRepository preferenceRepository;
     private final SubscriptionV2Repository                subscriptionV2Repository;
@@ -91,8 +101,16 @@ public class DunningServiceV2Impl implements DunningServiceV2 {
     private final BackupPaymentMethodSelector backupSelector;
     private final DunningDecisionAuditService decisionAuditService;
 
+    @Nullable
+    @Autowired(required = false)
+    private PaymentObservations paymentObservations;
+
+    @Nullable
+    @Autowired(required = false)
+    private GatewayFallbackRouter gatewayFallbackRouter;
+
     // Carries committed Phase A state into Phase B and Phase C.
-    private record PhaseAResult(Long attemptId, Long piId, Long subscriptionId) {}
+    private record PhaseAResult(Long attemptId, Long piId, Long subscriptionId, Long execLogId) {}
 
     // ── scheduleAttemptsFromPolicy ────────────────────────────────────────────
 
@@ -210,27 +228,45 @@ public class DunningServiceV2Impl implements DunningServiceV2 {
     private void runSingleAttemptPhases(Long attemptId) {
         // Phase A — validate, create PI, commit
         PhaseAResult ctx;
+        Observation obsA = paymentObservations != null
+                ? paymentObservations.dunningPhaseA(attemptId).start()
+                : Observation.NOOP.start();
         try {
             TransactionTemplate txA = new TransactionTemplate(transactionManager);
             ctx = txA.execute(status -> runPhaseA(attemptId));
         } catch (Exception e) {
+            obsA.error(e);
             log.error("Phase A failed for v2 dunning attempt {} — attempt remains IN_PROGRESS: {}",
                     attemptId, e.getMessage(), e);
             return; // attempt stays IN_PROGRESS; needs manual recovery via forceRetry
+        } finally {
+            obsA.stop();
         }
         if (ctx == null) {
             return; // guard failed in Phase A; attempt already marked FAILED
         }
 
         // Phase B — gateway call; no transaction, no JDBC connection
-        ChargeResult chargeResult = runPhaseB(ctx.piId(), ctx.subscriptionId());
+        Observation obsB = paymentObservations != null
+                ? paymentObservations.dunningPhaseB(ctx.attemptId()).start()
+                : Observation.NOOP.start();
+        ChargeResult chargeResult;
+        try {
+            chargeResult = runPhaseB(ctx.piId(), ctx.subscriptionId());
+        } finally {
+            obsB.stop();
+        }
 
         // Phase C — persist outcome in an independent REQUIRES_NEW transaction
+        Observation obsC = paymentObservations != null
+                ? paymentObservations.dunningPhaseC(ctx.attemptId()).start()
+                : Observation.NOOP.start();
         TransactionTemplate txC = new TransactionTemplate(transactionManager);
         txC.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         try {
             txC.executeWithoutResult(status -> runPhaseC(ctx, chargeResult));
         } catch (RuntimeException e) {
+            obsC.error(e);
             if (chargeResult.isSuccess()) {
                 log.error("CRITICAL: dunning v2 Phase C failed after gateway SUCCESS — " +
                                 "attempt={} sub={} pi={} — MANUAL INTERVENTION REQUIRED",
@@ -244,6 +280,8 @@ public class DunningServiceV2Impl implements DunningServiceV2 {
                         ctx.attemptId(), ctx.subscriptionId(), e);
             }
             // Do not rethrow — isolate per-attempt failures; attempt stays IN_PROGRESS
+        } finally {
+            obsC.stop();
         }
     }
 
@@ -308,14 +346,40 @@ public class DunningServiceV2Impl implements DunningServiceV2 {
         }
         dunningAttemptRepository.save(attempt);
 
-        return new PhaseAResult(attempt.getId(), piId, attempt.getSubscriptionId());
+        // Write execution log with state INITIATED before returning control to Phase B.
+        // The unique idempotency_key constraint prevents two pods from both submitting
+        // a gateway charge for the same attempt+PI pair, even if SKIP LOCKED somehow
+        // races.  If the key already exists, Phase A was already committed by another
+        // node; treat this as a duplicate and skip.
+        String execKey = "dunning:v2:" + attempt.getId() + ":" + piId;
+        Long execLogId;
+        try {
+            DunningExecutionLog execLog = executionLogRepository.save(
+                    DunningExecutionLog.builder()
+                            .attemptId(attempt.getId())
+                            .piId(piId)
+                            .idempotencyKey(execKey)
+                            .state(ExecutionState.INITIATED)
+                            .build());
+            execLogId = execLog.getId();
+        } catch (DataIntegrityViolationException ex) {
+            // Another pod already wrote an INITIATED log for this attempt+PI — skip.
+            log.warn("V2 Phase A: duplicate execution log for attempt {} pi {} — skipping [duplicate_submission_guard]",
+                    attempt.getId(), piId);
+            return null;
+        }
+
+        return new PhaseAResult(attempt.getId(), piId, attempt.getSubscriptionId(), execLogId);
     }
 
     // ── Phase B ───────────────────────────────────────────────────────────────
 
     private ChargeResult runPhaseB(Long piId, Long subscriptionId) {
         try {
-            ChargeResult result = paymentGatewayPort.chargeWithCode(piId);
+            String idempotencyKey = "dunning:v2:" + subscriptionId + ":" + piId;
+            ChargeResult result = gatewayFallbackRouter != null
+                    ? gatewayFallbackRouter.chargeWithFallback(piId, idempotencyKey)
+                    : paymentGatewayPort.chargeWithCode(piId);
             log.info("Gateway charge for v2 dunning sub={} pi={} → {}",
                     subscriptionId, piId, result.outcome());
             meterRegistry.counter("dunning.v2.gateway.outcome",
@@ -337,6 +401,15 @@ public class DunningServiceV2Impl implements DunningServiceV2 {
         // Persist raw failure code before branching (mirrors original processSingleV2Attempt)
         if (!chargeResult.isSuccess() && chargeResult.failureCode() != null) {
             attempt.setFailureCode(chargeResult.failureCode());
+        }
+
+        // Advance execution log to terminal state — closes the INITIATED window so the
+        // recovery service no longer considers this attempt as a crash candidate.
+        if (ctx.execLogId() != null) {
+            executionLogRepository.findById(ctx.execLogId()).ifPresent(execLog -> {
+                execLog.setState(chargeResult.isSuccess() ? ExecutionState.SUCCESS : ExecutionState.FAILED);
+                executionLogRepository.save(execLog);
+            });
         }
 
         if (chargeResult.isSuccess()) {

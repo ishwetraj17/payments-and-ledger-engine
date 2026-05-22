@@ -25,6 +25,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import io.micrometer.core.instrument.Timer;
+import org.springframework.data.domain.PageRequest;
+
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -51,6 +54,8 @@ public class RenewalService {
     private final PlatformTransactionManager    transactionManager;
     private final MeterRegistry                 meterRegistry;
 
+    private static final int RENEWAL_CURSOR_BATCH = 200;
+
     /** Retry offsets from the moment the renewal charge fails. */
     static final List<Duration> DUNNING_OFFSETS = List.of(
             Duration.ofHours(1),
@@ -69,6 +74,51 @@ public class RenewalService {
     @Transactional(readOnly = true)
     public List<Subscription> findDueForRenewal() {
         return subscriptionRepository.findDueForRenewal(LocalDateTime.now());
+    }
+
+    /**
+     * Drives the full renewal batch using keyset-cursor pagination so no single
+     * read transaction loads an unbounded result set.  Each page is a short read
+     * transaction; each item runs through the existing 3-phase
+     * {@link #processRenewal} under its own independent commit.
+     *
+     * <p>NOT_SUPPORTED suspends any ambient transaction from the scheduler so no
+     * DB connection is held during gateway calls in Phase B of each renewal.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void processAllDueRenewals() {
+        Timer.Sample batchTimer = Timer.start(meterRegistry);
+        LocalDateTime now = LocalDateTime.now();
+        long afterId = 0L;
+        int total = 0;
+
+        while (true) {
+            final long cursor = afterId;
+            List<Subscription> page = subscriptionRepository.findDueForRenewalAfterId(
+                    now, cursor, PageRequest.of(0, RENEWAL_CURSOR_BATCH));
+            if (page.isEmpty()) {
+                break;
+            }
+            for (Subscription sub : page) {
+                try {
+                    processRenewal(sub.getId());
+                    total++;
+                } catch (Exception e) {
+                    log.error("Renewal failed for sub {}: {}", sub.getId(), e.getMessage(), e);
+                    meterRegistry.counter("scheduler.renewal.item.error").increment();
+                }
+            }
+            afterId = page.get(page.size() - 1).getId();
+            if (page.size() < RENEWAL_CURSOR_BATCH) {
+                break;
+            }
+        }
+        batchTimer.stop(meterRegistry.timer("scheduler.batch.duration", "scheduler", "subscription-renewal"));
+        meterRegistry.counter("scheduler.batch.items", "scheduler", "subscription-renewal")
+                .increment(total);
+        if (total > 0) {
+            log.info("Renewal cursor batch complete: {} subscription(s) processed", total);
+        }
     }
 
     // -------------------------------------------------------------------------

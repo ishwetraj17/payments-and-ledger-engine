@@ -2,6 +2,7 @@ package com.firstclub.payments.repository;
 
 import com.firstclub.payments.entity.PaymentAttempt;
 import com.firstclub.payments.entity.PaymentAttemptStatus;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -59,6 +60,18 @@ public interface PaymentAttemptRepository extends JpaRepository<PaymentAttempt, 
             @Param("threshold") LocalDateTime threshold);
 
     /**
+     * Returns IDs (not full entities) of stale UNKNOWN attempts, bounded by {@code pageable.pageSize}.
+     * Avoids loading entity graphs into the scheduler's ambient transaction when only the ID
+     * is needed to drive per-attempt reconciliation via {@code reconcileById}.
+     */
+    @Query("SELECT a.id FROM PaymentAttempt a WHERE a.status = :status AND a.startedAt < :threshold " +
+           "ORDER BY a.startedAt ASC")
+    List<Long> findIdsByStatusAndStartedAtBefore(
+            @Param("status") PaymentAttemptStatus status,
+            @Param("threshold") LocalDateTime threshold,
+            Pageable pageable);
+
+    /**
      * Returns the count of attempts with a given status for the given intent.
      * Used to enforce the exactly-one-successful-attempt invariant.
      */
@@ -80,4 +93,19 @@ public interface PaymentAttemptRepository extends JpaRepository<PaymentAttempt, 
            "AND a.gatewayTransactionId IS NOT NULL " +
            "AND a.paymentIntent.invoiceId IS NULL")
     List<PaymentAttempt> findSucceededWithGatewayTxnAndNoInvoice();
+
+    // ── Chaos / invariant validation queries ──────────────────────────────────
+
+    /**
+     * Finds payment intents with more than one SUCCEEDED attempt — a duplicate-charge signal.
+     * Returns rows of (paymentIntentId, count) for each violating intent.
+     */
+    @Query("SELECT a.paymentIntent.id, COUNT(a) " +
+           "FROM PaymentAttempt a " +
+           "WHERE a.status = com.firstclub.payments.entity.PaymentAttemptStatus.SUCCEEDED " +
+           "GROUP BY a.paymentIntent.id HAVING COUNT(a) > 1")
+    List<Object[]> findDuplicateSucceededAttemptsByIntent();
+
+    /** Returns the total count of attempts in the given status. */
+    long countByStatus(PaymentAttemptStatus status);
 }

@@ -19,6 +19,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -303,7 +304,18 @@ public class WebhookProcessingService {
         return "gateway";
     }
 
-    private void recordFailure(WebhookEvent event, String errorMessage) {
+    /**
+     * Persists webhook failure state and schedules the next retry.
+     *
+     * <p>Runs in {@code REQUIRES_NEW} so its writes are committed in a separate
+     * transaction that is NOT rolled back when the outer processing transaction fails.
+     * Without this, a DB constraint violation or any exception thrown by
+     * {@code processEventInternal} would roll back both the PI/Payment writes AND
+     * the failure-audit writes, leaving the webhook event with stale state and no
+     * dead-letter record.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordFailure(WebhookEvent event, String errorMessage) {
         int newAttempts = event.getAttempts() + 1;
         long backoffSeconds = Math.min(3600L, (long) Math.pow(2, newAttempts));
 

@@ -1,8 +1,8 @@
 package com.firstclub.recon.service;
 
-import com.firstclub.payments.entity.Payment;
 import com.firstclub.payments.entity.PaymentStatus;
 import com.firstclub.payments.repository.PaymentRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import com.firstclub.recon.ReconWindowPolicy;
 import com.firstclub.recon.classification.ReconExpectationClassifier;
 import com.firstclub.recon.classification.ReconExpectationClassifier.ClassificationResult;
@@ -55,6 +55,7 @@ public class AdvancedReconciliationService {
     private final ReconExpectationClassifier    classifier;
     private final OrphanGatewayPaymentChecker   orphanChecker;
     private final DuplicateSettlementChecker    dupSettlementChecker;
+    private final MeterRegistry                 meterRegistry;
 
     // ---------------------------------------------------------------
     // Phase 14: Taxonomy-aware full reconciliation run
@@ -97,6 +98,7 @@ public class AdvancedReconciliationService {
         all.addAll(dupSettlementChecker.check(date, report.getId()));
 
         log.info("Taxonomy-aware recon complete: date={} totalMismatches={}", date, all.size());
+        meterRegistry.counter("recon.run.total").increment();
         return all.stream().map(ReconMismatchDTO::from).toList();
     }
 
@@ -123,10 +125,7 @@ public class AdvancedReconciliationService {
         LocalDateTime end   = window.extendedEnd();
 
         BigDecimal paymentTotal = paymentRepository
-                .findByStatusAndCapturedAtBetween(PaymentStatus.CAPTURED, start, end)
-                .stream()
-                .map(Payment::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .sumAmountByStatusAndCapturedAtBetween(PaymentStatus.CAPTURED, start, end);
 
         BigDecimal settlementTotal = settlementRepository
                 .findBySettlementDate(date)
@@ -154,6 +153,7 @@ public class AdvancedReconciliationService {
                     .details(details)
                     .build());
             created.add(m);
+            meterRegistry.counter("recon.mismatch.created.total", "type", MismatchType.PAYMENT_LEDGER_VARIANCE.name()).increment();
         }
         return created;
     }
@@ -169,10 +169,7 @@ public class AdvancedReconciliationService {
         LocalDateTime end   = date.plusDays(1).atStartOfDay();
 
         BigDecimal paymentTotal = paymentRepository
-                .findByStatusAndCapturedAtBetween(PaymentStatus.CAPTURED, start, end)
-                .stream()
-                .map(Payment::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .sumAmountByStatusAndCapturedAtBetween(PaymentStatus.CAPTURED, start, end);
 
         BigDecimal settlementTotal = settlementRepository
                 .findBySettlementDate(date)
@@ -190,6 +187,7 @@ public class AdvancedReconciliationService {
                     .type(MismatchType.PAYMENT_LEDGER_VARIANCE)
                     .details(details)
                     .build()));
+            meterRegistry.counter("recon.mismatch.created.total", "type", MismatchType.PAYMENT_LEDGER_VARIANCE.name()).increment();
         }
         log.info("Layer-2 recon date={}: paymentTotal={} settlementTotal={} mismatches={}", date, paymentTotal, settlementTotal, created.size());
         return created.stream().map(ReconMismatchDTO::from).toList();
@@ -222,6 +220,7 @@ public class AdvancedReconciliationService {
                     .type(MismatchType.LEDGER_BATCH_VARIANCE)
                     .details(details)
                     .build()));
+            meterRegistry.counter("recon.mismatch.created.total", "type", MismatchType.LEDGER_BATCH_VARIANCE.name()).increment();
         }
         log.info("Layer-3 recon batchId={}: batchGross={} settlementTotal={} mismatches={}", batchId, batchGross, settlementTotal, created.size());
         return created.stream().map(ReconMismatchDTO::from).toList();
@@ -252,6 +251,7 @@ public class AdvancedReconciliationService {
                     .type(MismatchType.BATCH_STATEMENT_VARIANCE)
                     .details(details)
                     .build()));
+            meterRegistry.counter("recon.mismatch.created.total", "type", MismatchType.BATCH_STATEMENT_VARIANCE.name()).increment();
         }
         log.info("Layer-4 recon batchId={} importId={}: batchGross={} statementAmt={} mismatches={}", batchId, importId, batchGross, statementAmt, created.size());
         return created.stream().map(ReconMismatchDTO::from).toList();

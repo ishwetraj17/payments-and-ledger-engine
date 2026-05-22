@@ -45,7 +45,6 @@ public class ReconRerunIdempotencyChecker implements IntegrityChecker {
 
     @Override
     @Transactional(readOnly = true)
-    @SuppressWarnings("unchecked")
     public IntegrityCheckResult run(@Nullable Long merchantId) {
         // Each reportDate must be unique; find any duplicates
         List<Object[]> duplicates = entityManager.createQuery(

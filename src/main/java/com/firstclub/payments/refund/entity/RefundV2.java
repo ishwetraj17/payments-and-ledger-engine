@@ -41,6 +41,11 @@ public class RefundV2 {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    @Column(name = "version", nullable = false)
+    @Builder.Default
+    private Long version = 0L;
+
     @Column(name = "merchant_id", nullable = false)
     private Long merchantId;
 

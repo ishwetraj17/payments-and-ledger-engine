@@ -1,11 +1,12 @@
 package com.firstclub.recon.service;
 
-import com.firstclub.payments.entity.Payment;
 import com.firstclub.payments.entity.PaymentStatus;
 import com.firstclub.payments.repository.PaymentRepository;
 import com.firstclub.recon.dto.ReconMismatchDTO;
 import com.firstclub.recon.entity.*;
 import com.firstclub.recon.repository.*;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
@@ -26,7 +29,10 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import org.junit.jupiter.api.BeforeEach;
+
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 @DisplayName("AdvancedReconciliationService Unit Tests")
 class AdvancedReconciliationServiceTest {
 
@@ -36,11 +42,19 @@ class AdvancedReconciliationServiceTest {
     @Mock private ExternalStatementImportRepository importRepository;
     @Mock private ReconMismatchRepository        mismatchRepository;
     @Mock private ReconReportRepository          reportRepository;
+    @Mock private MeterRegistry                  meterRegistry;
+    @Mock private Counter                        meterCounter;
 
     @InjectMocks private AdvancedReconciliationService service;
 
     private static final LocalDate DATE      = LocalDate.of(2025, 6, 1);
     private static final Long      REPORT_ID = 1L;
+
+    @BeforeEach
+    void setUp() {
+        when(meterRegistry.counter(anyString())).thenReturn(meterCounter);
+        when(meterRegistry.counter(anyString(), anyString(), anyString())).thenReturn(meterCounter);
+    }
 
     private void stubReportExists() {
         when(reportRepository.existsById(REPORT_ID)).thenReturn(true);
@@ -64,11 +78,9 @@ class AdvancedReconciliationServiceTest {
         @DisplayName("matching totals → no mismatches")
         void matching_noMismatches() {
             stubReportExists();
-            Payment p = Payment.builder().id(1L).amount(new BigDecimal("1000")).build();
+            when(paymentRepository.sumAmountByStatusAndCapturedAtBetween(eq(PaymentStatus.CAPTURED), any(), any()))
+                    .thenReturn(new BigDecimal("1000"));
             Settlement s = Settlement.builder().id(1L).totalAmount(new BigDecimal("1000")).build();
-
-            when(paymentRepository.findByStatusAndCapturedAtBetween(eq(PaymentStatus.CAPTURED), any(), any()))
-                    .thenReturn(List.of(p));
             when(settlementRepository.findBySettlementDate(DATE)).thenReturn(Optional.of(s));
 
             List<ReconMismatchDTO> result = service.reconcilePaymentToLedger(DATE, REPORT_ID);
@@ -81,11 +93,9 @@ class AdvancedReconciliationServiceTest {
         @DisplayName("variance > tolerance → PAYMENT_LEDGER_VARIANCE mismatch")
         void variance_createsMismatch() {
             stubReportExists();
-            Payment p = Payment.builder().id(1L).amount(new BigDecimal("1000")).build();
+            when(paymentRepository.sumAmountByStatusAndCapturedAtBetween(eq(PaymentStatus.CAPTURED), any(), any()))
+                    .thenReturn(new BigDecimal("1000"));
             Settlement s = Settlement.builder().id(1L).totalAmount(new BigDecimal("800")).build();
-
-            when(paymentRepository.findByStatusAndCapturedAtBetween(eq(PaymentStatus.CAPTURED), any(), any()))
-                    .thenReturn(List.of(p));
             when(settlementRepository.findBySettlementDate(DATE)).thenReturn(Optional.of(s));
             when(mismatchRepository.save(any())).thenAnswer(inv -> {
                 ReconMismatch m = inv.getArgument(0);
@@ -104,9 +114,8 @@ class AdvancedReconciliationServiceTest {
         @DisplayName("no settlement record → treats ledger as 0, creates mismatch if payments > 0")
         void noSettlement_zeroLedger() {
             stubReportExists();
-            Payment p = Payment.builder().id(1L).amount(new BigDecimal("500")).build();
-            when(paymentRepository.findByStatusAndCapturedAtBetween(eq(PaymentStatus.CAPTURED), any(), any()))
-                    .thenReturn(List.of(p));
+            when(paymentRepository.sumAmountByStatusAndCapturedAtBetween(eq(PaymentStatus.CAPTURED), any(), any()))
+                    .thenReturn(new BigDecimal("500"));
             when(settlementRepository.findBySettlementDate(DATE)).thenReturn(Optional.empty());
             when(mismatchRepository.save(any())).thenAnswer(inv -> {
                 ReconMismatch m = inv.getArgument(0);

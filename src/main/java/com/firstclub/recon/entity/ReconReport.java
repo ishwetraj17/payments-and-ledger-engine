@@ -24,14 +24,25 @@ public class ReconReport {
     @Column(name = "report_date", nullable = false, unique = true)
     private LocalDate reportDate;
 
-    @Column(name = "expected_total", nullable = false, precision = 14, scale = 2)
+    @Column(name = "expected_total", nullable = false, precision = 18, scale = 4)
     private BigDecimal expectedTotal;
 
-    @Column(name = "actual_total", nullable = false, precision = 14, scale = 2)
+    @Column(name = "actual_total", nullable = false, precision = 18, scale = 4)
     private BigDecimal actualTotal;
 
     @Column(name = "mismatch_count", nullable = false)
     private int mismatchCount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "run_state", nullable = false, length = 16)
+    @Builder.Default
+    private ReconRunState runState = ReconRunState.COMPLETED;
+
+    @Column(name = "completed_at")
+    private LocalDateTime completedAt;
+
+    @Column(name = "error_message", columnDefinition = "TEXT")
+    private String errorMessage;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

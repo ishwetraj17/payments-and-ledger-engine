@@ -53,7 +53,6 @@ public class OneSuccessEffectPerPaymentIntentChecker implements IntegrityChecker
 
     @Override
     @Transactional(readOnly = true)
-    @SuppressWarnings("unchecked")
     public IntegrityCheckResult run(@Nullable Long merchantId) {
         List<PaymentIntentV2> succeededIntents;
         if (merchantId != null) {

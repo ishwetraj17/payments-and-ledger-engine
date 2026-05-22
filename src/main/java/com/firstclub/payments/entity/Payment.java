@@ -25,6 +25,11 @@ public class Payment {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    @Column(name = "version", nullable = false)
+    @Builder.Default
+    private Long version = 0L;
+
     @Column(name = "payment_intent_id", nullable = false)
     private Long paymentIntentId;
 
@@ -32,7 +37,7 @@ public class Payment {
     @Column(name = "merchant_id")
     private Long merchantId;
 
-    @Column(nullable = false, precision = 10, scale = 2)
+    @Column(nullable = false, precision = 18, scale = 4)
     private BigDecimal amount;
 
     @Column(nullable = false, length = 10)

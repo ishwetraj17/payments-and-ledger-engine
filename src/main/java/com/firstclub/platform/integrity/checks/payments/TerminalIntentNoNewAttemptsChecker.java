@@ -59,7 +59,6 @@ public class TerminalIntentNoNewAttemptsChecker implements IntegrityChecker {
 
     @Override
     @Transactional(readOnly = true)
-    @SuppressWarnings("unchecked")
     public IntegrityCheckResult run(@Nullable Long merchantId) {
         List<PaymentIntentV2> terminalIntents;
         if (merchantId != null) {

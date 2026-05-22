@@ -12,6 +12,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
@@ -39,7 +40,7 @@ class DunningP5ThrottlingTest {
     void setUp() {
         throttleController = new DunningThrottleController(circuitBreaker, dunningAttemptRepository);
         // Default: healthy state — lenient because FailureRate and BatchSize tests do not call currentMode()
-        lenient().when(circuitBreaker.getState()).thenReturn(CircuitBreaker.State.CLOSED);
+        lenient().when(circuitBreaker.getState(anyString())).thenReturn(CircuitBreaker.State.CLOSED);
         lenient().when(dunningAttemptRepository.countByStatus(DunningStatus.SCHEDULED)).thenReturn(0L);
     }
 
@@ -131,7 +132,7 @@ class DunningP5ThrottlingTest {
         @Test
         @DisplayName("CB OPEN (low failure rate) → THROTTLED")
         void circuitBreakerOpen_returnsThrottled() {
-            when(circuitBreaker.getState()).thenReturn(CircuitBreaker.State.OPEN);
+            when(circuitBreaker.getState(anyString())).thenReturn(CircuitBreaker.State.OPEN);
             // No failures recorded — failure rate signal is healthy
 
             assertThat(throttleController.currentMode()).isEqualTo(DunningOperationalMode.THROTTLED);
@@ -140,7 +141,7 @@ class DunningP5ThrottlingTest {
         @Test
         @DisplayName("CB HALF_OPEN (low failure rate) → THROTTLED")
         void circuitBreakerHalfOpen_returnsThrottled() {
-            when(circuitBreaker.getState()).thenReturn(CircuitBreaker.State.HALF_OPEN);
+            when(circuitBreaker.getState(anyString())).thenReturn(CircuitBreaker.State.HALF_OPEN);
 
             assertThat(throttleController.currentMode()).isEqualTo(DunningOperationalMode.THROTTLED);
         }
@@ -164,7 +165,7 @@ class DunningP5ThrottlingTest {
         @Test
         @DisplayName("failure rate ≥ 70% takes priority over CB state → SAFE")
         void failureRateSafePriorityOverCb() {
-            when(circuitBreaker.getState()).thenReturn(CircuitBreaker.State.OPEN);
+            when(circuitBreaker.getState(anyString())).thenReturn(CircuitBreaker.State.OPEN);
             for (int i = 0; i < 3; i++) throttleController.recordGatewayOutcome(true);
             for (int i = 0; i < 7; i++) throttleController.recordGatewayOutcome(false);
 

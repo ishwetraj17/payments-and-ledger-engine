@@ -29,9 +29,6 @@ import java.util.List;
 @Tag(name = "Dispute Admin", description = "Admin APIs for dispute deadline management (Phase 15)")
 public class DisputeAdminController {
 
-    /** Default look-ahead window applied when the caller omits the query parameter. */
-    private static final int DEFAULT_WITHIN_DAYS = 7;
-
     private final DisputeDueDateCheckerService dueDateCheckerService;
 
     @GetMapping("/due-soon")

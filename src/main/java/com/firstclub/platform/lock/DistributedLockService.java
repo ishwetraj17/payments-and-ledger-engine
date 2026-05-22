@@ -4,6 +4,8 @@ import com.firstclub.platform.lock.fencing.FencingTokenService;
 import com.firstclub.platform.lock.metrics.LockMetricsService;
 import com.firstclub.platform.lock.redis.LockOwnerIdentityProvider;
 import com.firstclub.platform.lock.redis.LockScriptRegistry;
+import com.firstclub.platform.logging.MdcUtil;
+import com.firstclub.platform.logging.StructuredLogFields;
 import com.firstclub.platform.redis.RedisKeyFactory;
 import com.firstclub.platform.redis.RedisOpsFacade;
 import lombok.extern.slf4j.Slf4j;
@@ -114,6 +116,10 @@ public class DistributedLockService {
             return LockAcquisitionResult.redisUnavailable();
         }
 
+        MdcUtil.set(StructuredLogFields.LOCK_KEY, lockKey);
+        MdcUtil.set(StructuredLogFields.LOCK_OWNER_TOKEN, ownerToken);
+        MdcUtil.set(StructuredLogFields.FENCING_TOKEN, String.valueOf(fenceToken));
+
         LockHandle handle = new LockHandle(
                 resourceType, resourceId, lockKey, ownerToken, fenceToken,
                 Instant.now(),
@@ -218,6 +224,9 @@ public class DistributedLockService {
                 scripts.releaseScript(), List.of(lockKey), new Object[]{ownerToken});
         boolean deleted = Long.valueOf(1L).equals(result);
         log.debug("[LOCK-RELEASE] key={} owner={} deleted={}", lockKey, ownerToken, deleted);
+        MdcUtil.clear(StructuredLogFields.LOCK_KEY,
+                      StructuredLogFields.LOCK_OWNER_TOKEN,
+                      StructuredLogFields.FENCING_TOKEN);
         return deleted;
     }
 

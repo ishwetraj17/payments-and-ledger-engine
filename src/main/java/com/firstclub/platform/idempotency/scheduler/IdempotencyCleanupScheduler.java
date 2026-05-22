@@ -1,7 +1,11 @@
 package com.firstclub.platform.idempotency.scheduler;
 
+import com.firstclub.platform.datasource.WorkloadBound;
+import com.firstclub.platform.datasource.WorkloadType;
+import com.firstclub.platform.idempotency.IdempotencyMetrics;
 import com.firstclub.platform.idempotency.service.IdempotencyRecordService;
 import com.firstclub.platform.scheduler.PrimaryOnlySchedulerGuard;
+import com.firstclub.platform.scheduler.SchedulerMetrics;
 import com.firstclub.platform.scheduler.lock.SchedulerLockService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,9 +37,11 @@ public class IdempotencyCleanupScheduler {
 
     private static final String SCHEDULER_NAME = "idempotency-stuck-cleanup";
 
-    private final IdempotencyRecordService recordService;
-    private final SchedulerLockService schedulerLockService;
+    private final IdempotencyRecordService  recordService;
+    private final SchedulerLockService      schedulerLockService;
     private final PrimaryOnlySchedulerGuard primaryOnlySchedulerGuard;
+    private final SchedulerMetrics          schedulerMetrics;
+    private final IdempotencyMetrics        idempotencyMetrics;
 
     @Value("${app.idempotency.stuck-processing-threshold-minutes:5}")
     private int stuckThresholdMinutes;
@@ -52,15 +58,26 @@ public class IdempotencyCleanupScheduler {
      */
     @Scheduled(fixedDelayString = "${app.idempotency.stuck-cleanup-interval-ms:60000}")
     @Transactional
+    @WorkloadBound(WorkloadType.SCHEDULER)
     public int resetStuckProcessing() {
         if (!primaryOnlySchedulerGuard.canRunScheduler(SCHEDULER_NAME)) {
+            schedulerMetrics.recordSkip(SCHEDULER_NAME);
             return 0;
         }
         if (!schedulerLockService.tryAcquireForBatch(SCHEDULER_NAME)) {
+            schedulerMetrics.recordSkip(SCHEDULER_NAME);
             log.debug("[{}] advisory lock not acquired — another node is running this batch", SCHEDULER_NAME);
             return 0;
         }
         Duration threshold = Duration.ofMinutes(stuckThresholdMinutes);
-        return recordService.resetStuckProcessing(threshold);
+        int[] result = { 0 };
+        schedulerMetrics.run(SCHEDULER_NAME, () -> {
+            result[0] = recordService.resetStuckProcessing(threshold);
+            if (result[0] > 0) {
+                idempotencyMetrics.getStuckResetTotal().increment(result[0]);
+                log.info("[{}] reset {} stuck PROCESSING record(s) to FAILED_RETRYABLE", SCHEDULER_NAME, result[0]);
+            }
+        });
+        return result[0];
     }
 }

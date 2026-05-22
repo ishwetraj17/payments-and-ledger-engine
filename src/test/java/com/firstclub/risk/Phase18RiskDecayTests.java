@@ -249,6 +249,8 @@ class Phase18RiskDecayTests {
 
         @Mock RiskDecisionRepository riskDecisionRepository;
         @Mock RiskEventRepository riskEventRepository;
+        @Mock org.springframework.transaction.PlatformTransactionManager transactionManager;
+        @Mock io.micrometer.core.instrument.MeterRegistry meterRegistry;
         @InjectMocks RiskScoreDecayService decayService;
 
         // Note: @InjectMocks cannot be used for both decayService and explainer
@@ -257,7 +259,7 @@ class Phase18RiskDecayTests {
         @Test
         @DisplayName("explain returns decision with triggererd rule IDs parsed from JSON")
         void explain_returnsExplanationWithRuleIds() {
-            RiskScoreDecayService decay = new RiskScoreDecayService(riskEventRepository);
+            RiskScoreDecayService decay = new RiskScoreDecayService(riskEventRepository, transactionManager, meterRegistry);
             RiskDecisionExplainer explainer = new RiskDecisionExplainer(riskDecisionRepository, decay);
 
             RiskDecision decision = RiskDecision.builder()
@@ -282,7 +284,7 @@ class Phase18RiskDecayTests {
         @Test
         @DisplayName("explain returns decayed score lower than base for old decision")
         void explain_decayedScoreLowerThanBase_forOldDecision() {
-            RiskScoreDecayService decay = new RiskScoreDecayService(riskEventRepository);
+            RiskScoreDecayService decay = new RiskScoreDecayService(riskEventRepository, transactionManager, meterRegistry);
             RiskDecisionExplainer explainer = new RiskDecisionExplainer(riskDecisionRepository, decay);
 
             RiskDecision decision = RiskDecision.builder()
@@ -303,7 +305,7 @@ class Phase18RiskDecayTests {
         @Test
         @DisplayName("explain throws 404 when no decision exists")
         void explain_noDecision_throws404() {
-            RiskScoreDecayService decay = new RiskScoreDecayService(riskEventRepository);
+            RiskScoreDecayService decay = new RiskScoreDecayService(riskEventRepository, transactionManager, meterRegistry);
             RiskDecisionExplainer explainer = new RiskDecisionExplainer(riskDecisionRepository, decay);
 
             when(riskDecisionRepository.findTopByPaymentIntentIdOrderByCreatedAtDesc(999L))

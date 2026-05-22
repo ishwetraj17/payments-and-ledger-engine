@@ -46,7 +46,6 @@ public class PaymentInAtMostOneBatchChecker implements IntegrityChecker {
 
     @Override
     @Transactional(readOnly = true)
-    @SuppressWarnings("unchecked")
     public IntegrityCheckResult run(@Nullable Long merchantId) {
         String jpql;
         List<Object[]> duplicates;

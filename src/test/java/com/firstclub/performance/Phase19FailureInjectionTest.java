@@ -8,6 +8,10 @@ import com.firstclub.notifications.webhooks.repository.MerchantWebhookDeliveryRe
 import com.firstclub.notifications.webhooks.repository.MerchantWebhookEndpointRepository;
 import com.firstclub.notifications.webhooks.service.WebhookDispatcher;
 import com.firstclub.notifications.webhooks.service.impl.MerchantWebhookDeliveryServiceImpl;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 import com.firstclub.outbox.entity.OutboxEvent;
 import com.firstclub.outbox.entity.OutboxEvent.OutboxEventStatus;
 import com.firstclub.outbox.handler.OutboxEventHandler;
@@ -175,7 +179,7 @@ class Phase19FailureInjectionTest {
             when(meterRegistry.counter("outbox_failed_total")).thenReturn(outboxCounter);
             outboxService = new OutboxService(
                     outboxEventRepository, deadLetterRepository, handlerRegistry, objectMapper, meterRegistry,
-                    prioritySelector, leaseRecoveryService);
+                    prioritySelector, leaseRecoveryService, new com.firstclub.outbox.service.OutboxIntegrityService());
             outboxService.init(); // simulate @PostConstruct (not called in unit tests)
         }
 
@@ -375,10 +379,19 @@ class Phase19FailureInjectionTest {
         @Mock  MerchantWebhookEndpointRepository endpointRepository;
         @Mock  MerchantWebhookDeliveryRepository deliveryRepository;
         @Mock  WebhookDispatcher                 webhookDispatcher;
-        @Spy   ObjectMapper                       objectMapper = new ObjectMapper();
+        @Mock  PlatformTransactionManager        transactionManager;
 
-        @InjectMocks
         MerchantWebhookDeliveryServiceImpl deliveryService;
+
+        @BeforeEach
+        void setUp() {
+            TransactionStatus txStatus = mock(TransactionStatus.class);
+            lenient().when(transactionManager.getTransaction(any())).thenReturn(txStatus);
+            deliveryService = new MerchantWebhookDeliveryServiceImpl(
+                    endpointRepository, deliveryRepository, webhookDispatcher,
+                    new ObjectMapper(), transactionManager, new SimpleMeterRegistry());
+            ReflectionTestUtils.invokeMethod(deliveryService, "initTx");
+        }
 
         private static final Long   MERCHANT_ID = 1L;
         private static final Long   ENDPOINT_ID = 10L;
@@ -395,6 +408,7 @@ class Phase19FailureInjectionTest {
 
             when(deliveryRepository.findDueForProcessingWithSkipLocked(any(), anyInt()))
                     .thenReturn(List.of(delivery));
+            when(deliveryRepository.findById(DELIVERY_ID)).thenAnswer(inv -> Optional.of(delivery));
             when(endpointRepository.findById(ENDPOINT_ID)).thenReturn(Optional.of(endpoint));
             when(endpointRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
             when(deliveryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -419,6 +433,7 @@ class Phase19FailureInjectionTest {
 
             when(deliveryRepository.findDueForProcessingWithSkipLocked(any(), anyInt()))
                     .thenReturn(List.of(delivery));
+            when(deliveryRepository.findById(DELIVERY_ID)).thenAnswer(inv -> Optional.of(delivery));
             when(endpointRepository.findById(ENDPOINT_ID)).thenReturn(Optional.of(endpoint));
             when(endpointRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
             when(deliveryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -442,6 +457,7 @@ class Phase19FailureInjectionTest {
 
             when(deliveryRepository.findDueForProcessingWithSkipLocked(any(), anyInt()))
                     .thenReturn(List.of(delivery));
+            when(deliveryRepository.findById(DELIVERY_ID)).thenAnswer(inv -> Optional.of(delivery));
             when(endpointRepository.findById(ENDPOINT_ID)).thenReturn(Optional.of(endpoint));
             when(endpointRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
             when(deliveryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));

@@ -30,13 +30,18 @@ import com.firstclub.payments.repository.PaymentIntentV2Repository;
 import com.firstclub.payments.repository.PaymentMethodRepository;
 import com.firstclub.payments.service.PaymentAttemptService;
 import com.firstclub.payments.service.PaymentIntentV2Service;
+import com.firstclub.platform.observability.PaymentObservations;
 import com.firstclub.risk.entity.RiskAction;
 import com.firstclub.risk.entity.RiskEvent;
+import com.firstclub.risk.service.ClientIpExtractor;
 import com.firstclub.risk.service.RiskContext;
 import com.firstclub.risk.service.RiskDecisionService;
 import com.firstclub.risk.service.RiskViolationException;
+import io.micrometer.observation.Observation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -67,6 +72,11 @@ public class PaymentIntentV2ServiceImpl implements PaymentIntentV2Service {
     private final PaymentGatewayCallService gatewayCallService;
     private final PaymentOutcomeReconciler paymentOutcomeReconciler;
     private final PlatformTransactionManager transactionManager;
+    private final ClientIpExtractor clientIpExtractor;
+
+    @Nullable
+    @Autowired(required = false)
+    private PaymentObservations paymentObservations;
 
     // ── Create ────────────────────────────────────────────────────────────────
 
@@ -157,26 +167,36 @@ public class PaymentIntentV2ServiceImpl implements PaymentIntentV2Service {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public PaymentIntentV2ResponseDTO confirmPaymentIntent(Long merchantId, Long id,
                                                             PaymentIntentConfirmRequestDTO request) {
-        // Phase A: all pre-gateway reads and writes in their own committed transaction.
-        TransactionTemplate phaseATx = new TransactionTemplate(transactionManager);
-        PhaseAResult phaseA = phaseATx.execute(status -> executePhaseA(merchantId, id, request));
+        Observation obs = paymentObservations != null
+                ? paymentObservations.paymentConfirm(id, merchantId).start()
+                : Observation.NOOP.start();
+        try {
+            // Phase A: all pre-gateway reads and writes in their own committed transaction.
+            TransactionTemplate phaseATx = new TransactionTemplate(transactionManager);
+            PhaseAResult phaseA = phaseATx.execute(status -> executePhaseA(merchantId, id, request));
 
-        if (phaseA.isEarlyExit()) {
-            return phaseA.earlyExitResponse();
+            if (phaseA.isEarlyExit()) {
+                return phaseA.earlyExitResponse();
+            }
+
+            // Phase B: gateway call — no transaction, no JDBC connection held.
+            GatewayResult gatewayResult = gatewayCallService.submitPayment(
+                    phaseA.attempt(), phaseA.intent());
+            long latencyMs = gatewayResult.latencyMs() != null ? gatewayResult.latencyMs() : 0L;
+
+            // Phase C: persist gateway outcome in an independent REQUIRES_NEW transaction.
+            TransactionTemplate phaseCTx = new TransactionTemplate(transactionManager);
+            phaseCTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            PaymentIntentV2 updated = phaseCTx.execute(
+                    status -> executePhaseC(phaseA.intent(), phaseA.attempt(), gatewayResult, latencyMs));
+
+            return paymentIntentV2Mapper.toResponseDTO(updated);
+        } catch (Exception e) {
+            obs.error(e);
+            throw e;
+        } finally {
+            obs.stop();
         }
-
-        // Phase B: gateway call — no transaction, no JDBC connection held.
-        GatewayResult gatewayResult = gatewayCallService.submitPayment(
-                phaseA.attempt(), phaseA.intent());
-        long latencyMs = gatewayResult.latencyMs() != null ? gatewayResult.latencyMs() : 0L;
-
-        // Phase C: persist gateway outcome in an independent REQUIRES_NEW transaction.
-        TransactionTemplate phaseCTx = new TransactionTemplate(transactionManager);
-        phaseCTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        PaymentIntentV2 updated = phaseCTx.execute(
-                status -> executePhaseC(phaseA.intent(), phaseA.attempt(), gatewayResult, latencyMs));
-
-        return paymentIntentV2Mapper.toResponseDTO(updated);
     }
 
     // ── Reconcile gateway status ───────────────────────────────────────────────
@@ -262,9 +282,10 @@ public class PaymentIntentV2ServiceImpl implements PaymentIntentV2Service {
         }
 
         // ── Risk evaluation ───────────────────────────────────────────────────
+        String clientIp = clientIpExtractor.extractIp().orElse(null);
         RiskContext riskContext = new RiskContext(
                 intent.getMerchant().getId(), intent.getId(),
-                intent.getCustomer().getId(), null, null);
+                intent.getCustomer().getId(), clientIp, null);
         var riskDecision = riskDecisionService.evaluateForPaymentIntent(riskContext);
         log.info("Risk decision for intent {}: {} (score={})",
                 id, riskDecision.decision(), riskDecision.score());
