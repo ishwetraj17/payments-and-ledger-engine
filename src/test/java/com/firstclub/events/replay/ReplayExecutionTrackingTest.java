@@ -5,6 +5,7 @@ import com.firstclub.events.replay.entity.ReplayExecution;
 import com.firstclub.events.replay.repository.ReplayExecutionRepository;
 import com.firstclub.events.repository.DomainEventRepository;
 import com.firstclub.events.schema.PayloadMigrationRegistry;
+import com.firstclub.events.schema.SchemaCompatibilityValidator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,16 +33,19 @@ import static org.mockito.Mockito.*;
 class ReplayExecutionTrackingTest {
 
     @Mock
-    private DomainEventRepository     domainEventRepository;
+    private DomainEventRepository      domainEventRepository;
 
     @Mock
-    private PayloadMigrationRegistry  migrationRegistry;
+    private PayloadMigrationRegistry   migrationRegistry;
 
     @Mock
-    private ReplaySafetyService       replaySafetyService;
+    private ReplaySafetyService        replaySafetyService;
 
     @Mock
-    private ReplayExecutionRepository executionRepository;
+    private ReplayExecutionRepository  executionRepository;
+
+    @Mock
+    private SchemaCompatibilityValidator schemaCompatibilityValidator;
 
     @InjectMocks
     private EventReplayService eventReplayService;
@@ -51,6 +55,10 @@ class ReplayExecutionTrackingTest {
 
     @BeforeEach
     void stubSaveExecution() {
+        // Concurrency cap check — default to 0 active replays (below cap of 3)
+        lenient().when(executionRepository.countByStatus("RUNNING")).thenReturn(0L);
+        // Default: return empty lists for schema compatibility checks (lenient — not all tests hit replayEvent)
+        lenient().when(schemaCompatibilityValidator.validateVersionJump(anyInt(), anyInt())).thenReturn(List.of());
         // Default: return the saved entity with a generated ID
         when(executionRepository.save(any(ReplayExecution.class))).thenAnswer(inv -> {
             ReplayExecution exec = inv.getArgument(0);

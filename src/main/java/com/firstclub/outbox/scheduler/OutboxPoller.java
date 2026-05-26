@@ -1,5 +1,6 @@
 package com.firstclub.outbox.scheduler;
 
+import com.firstclub.outbox.cdc.DualDeliveryCoordinator;
 import com.firstclub.outbox.service.OutboxService;
 import com.firstclub.outbox.throughput.AdaptiveOutboxBatchSizer;
 import com.firstclub.outbox.throughput.OutboxThroughputMetrics;
@@ -8,6 +9,7 @@ import com.firstclub.platform.datasource.WorkloadType;
 import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +28,11 @@ import java.util.List;
  *
  * <p>Batch size is governed by {@link AdaptiveOutboxBatchSizer} — it grows
  * when the queue is deep and shrinks when the queue is draining.
+ *
+ * <p>When {@code app.outbox.delivery.mode=KAFKA_ONLY} the polling path is
+ * disabled entirely via {@link DualDeliveryCoordinator#shouldPollerProcess()}.
+ * In DUAL mode both poller and Kafka consumer run concurrently; downstream
+ * handlers must be idempotent.
  */
 @Component
 @RequiredArgsConstructor
@@ -36,8 +43,16 @@ public class OutboxPoller {
     private final AdaptiveOutboxBatchSizer batchSizer;
     private final OutboxThroughputMetrics  throughputMetrics;
 
+    /** Optional — null when CDC package is not on classpath (rare). */
+    @Autowired(required = false)
+    private DualDeliveryCoordinator dualDeliveryCoordinator;
+
     @Scheduled(fixedRate = 30_000, initialDelay = 10_000)
     public void poll() {
+        if (dualDeliveryCoordinator != null && !dualDeliveryCoordinator.shouldPollerProcess()) {
+            log.debug("[OUTBOX-POLLER] Skipping — delivery mode is KAFKA_ONLY");
+            return;
+        }
         try (var ctx = WorkloadContext.with(WorkloadType.OUTBOX)) {
             doPoll();
         }
@@ -64,6 +79,9 @@ public class OutboxPoller {
             try {
                 outboxService.processSingleEvent(id);
                 throughputMetrics.getItemsDispatched().increment();
+                if (dualDeliveryCoordinator != null) {
+                    dualDeliveryCoordinator.recordPollerDelivery();
+                }
             } catch (Exception e) {
                 // processSingleEvent has its own transaction and error handling;
                 // this outer catch is a safety net for unexpected infrastructure failures.

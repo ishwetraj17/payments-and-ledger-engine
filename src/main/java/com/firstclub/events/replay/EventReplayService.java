@@ -6,6 +6,7 @@ import com.firstclub.events.replay.repository.ReplayExecutionRepository;
 import com.firstclub.events.repository.DomainEventRepository;
 import com.firstclub.events.schema.DomainEventEnvelope;
 import com.firstclub.events.schema.PayloadMigrationRegistry;
+import com.firstclub.events.schema.SchemaCompatibilityValidator;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,6 +21,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Orchestrates schema-aware, idempotency-guarded replay of domain events.
@@ -47,11 +51,17 @@ public class EventReplayService {
 
     private static final int REPLAY_PAGE_SIZE        = 200;
     private static final int CHECKPOINT_INTERVAL     = 50;
+    /** Hard cap on concurrent tracked replay executions to prevent CPU/DB overload. */
+    static final int MAX_CONCURRENT_REPLAYS = 3;
 
-    private final DomainEventRepository    domainEventRepository;
-    private final PayloadMigrationRegistry migrationRegistry;
-    private final ReplaySafetyService      replaySafetyService;
-    private final ReplayExecutionRepository executionRepository;
+    private final DomainEventRepository       domainEventRepository;
+    private final PayloadMigrationRegistry    migrationRegistry;
+    private final ReplaySafetyService         replaySafetyService;
+    private final ReplayExecutionRepository   executionRepository;
+    private final SchemaCompatibilityValidator schemaCompatibilityValidator;
+
+    /** In-flight cancellation signals keyed by executionId. Set to true to request stop. */
+    private final ConcurrentMap<Long, AtomicBoolean> cancellationFlags = new ConcurrentHashMap<>();
 
     // ── Single-event replay ───────────────────────────────────────────────────
 
@@ -126,6 +136,23 @@ public class EventReplayService {
      * @param dryRun       when true, no replay rows are written
      * @return summary counts and the execution ID
      */
+    /**
+     * Signals an in-flight replay to stop at the next page boundary.
+     * The execution is marked CANCELLED; already-replayed events are not rolled back.
+     *
+     * @param executionId the replay execution to cancel
+     * @return true if a cancellation signal was registered, false if no such execution is running
+     */
+    public boolean cancelReplay(Long executionId) {
+        AtomicBoolean flag = cancellationFlags.get(executionId);
+        if (flag == null) {
+            return false;
+        }
+        flag.set(true);
+        log.info("[REPLAY] Cancellation requested for executionId={}", executionId);
+        return true;
+    }
+
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ReplayExecutionResult replayWithTracking(Long fromEventId,
                                                     Long toEventId,
@@ -133,6 +160,14 @@ public class EventReplayService {
                                                     Long merchantId,
                                                     String initiatedBy,
                                                     boolean dryRun) {
+        // Concurrency cap — prevent accidental parallel flood
+        long activeCount = executionRepository.countByStatus("RUNNING");
+        if (activeCount >= MAX_CONCURRENT_REPLAYS) {
+            throw new IllegalStateException(
+                    "Too many concurrent replays (" + activeCount + "/" + MAX_CONCURRENT_REPLAYS
+                    + "). Wait for an existing execution to complete or cancel one.");
+        }
+
         String ref = UUID.randomUUID().toString();
 
         ReplayExecution execution = ReplayExecution.builder()
@@ -147,6 +182,8 @@ public class EventReplayService {
                 .build();
         execution = saveExecution(execution);
         Long executionId = execution.getId();
+        AtomicBoolean cancelFlag = new AtomicBoolean(false);
+        cancellationFlags.put(executionId, cancelFlag);
 
         int totalCandidate = 0;
         int totalReplayed  = 0;
@@ -160,6 +197,13 @@ public class EventReplayService {
 
         try {
             while (cursor <= toEventId) {
+                if (cancelFlag.get()) {
+                    log.info("[REPLAY] Execution {} cancelled at cursor={}", executionId, cursor);
+                    finaliseExecution(executionId, "CANCELLED", "Cancelled by operator",
+                            totalCandidate, totalReplayed, totalBlocked, totalFailed, cursor - 1);
+                    return new ReplayExecutionResult(executionId, ref, totalReplayed, totalBlocked, totalFailed, dryRun);
+                }
+
                 Page<DomainEvent> page = domainEventRepository.findByIdRangeWithFilters(
                         cursor, toEventId, eventType, merchantId,
                         PageRequest.of(0, REPLAY_PAGE_SIZE));
@@ -213,6 +257,8 @@ public class EventReplayService {
             log.error("ReplayWithTracking FAILED: executionId={}", executionId, e);
             finaliseExecution(executionId, "FAILED", e.getMessage(),
                     totalCandidate, totalReplayed, totalBlocked, totalFailed, cursor - 1);
+        } finally {
+            cancellationFlags.remove(executionId);
         }
 
         return new ReplayExecutionResult(executionId, ref, totalReplayed, totalBlocked, totalFailed, dryRun);
@@ -294,6 +340,17 @@ public class EventReplayService {
         }
 
         DomainEventEnvelope envelope = DomainEventEnvelope.wrap(original, migrationRegistry);
+
+        // Schema version-jump check — warn if consumers at intermediate versions may break
+        int storedVersion  = original.getSchemaVersion();
+        int currentVersion = envelope.currentSchemaVersion();
+        java.util.List<String> versionWarnings =
+                schemaCompatibilityValidator.validateVersionJump(storedVersion, currentVersion);
+        if (!versionWarnings.isEmpty()) {
+            log.warn("[REPLAY] Schema version warnings for eventId={} eventType={}: {}",
+                    original.getId(), original.getEventType(), versionWarnings);
+        }
+
         LocalDateTime now = LocalDateTime.now();
 
         DomainEvent replayEvent = DomainEvent.builder()

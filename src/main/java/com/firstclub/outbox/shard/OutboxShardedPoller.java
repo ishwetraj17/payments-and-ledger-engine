@@ -1,5 +1,6 @@
 package com.firstclub.outbox.shard;
 
+import com.firstclub.outbox.cdc.DualDeliveryCoordinator;
 import com.firstclub.outbox.entity.OutboxEvent;
 import com.firstclub.outbox.lease.OutboxLeaseHeartbeat;
 import com.firstclub.outbox.repository.OutboxEventRepository;
@@ -14,6 +15,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -58,6 +60,10 @@ public class OutboxShardedPoller {
     @Value("${app.outbox.shard.per-type-batch-size:25}")
     int perTypeBatchSize = 25;
 
+    /** Optional — null when CDC package is not on classpath. */
+    @Autowired(required = false)
+    private DualDeliveryCoordinator dualDeliveryCoordinator;
+
     private Counter shardPollTotal;
     private Counter shardEventsDispatched;
 
@@ -74,6 +80,10 @@ public class OutboxShardedPoller {
     @Scheduled(fixedRate = 30_000, initialDelay = 15_000)
     @WorkloadBound(WorkloadType.OUTBOX)
     public void pollShards() {
+        if (dualDeliveryCoordinator != null && !dualDeliveryCoordinator.shouldPollerProcess()) {
+            log.debug("[SHARD-POLLER] Skipping — delivery mode is KAFKA_ONLY");
+            return;
+        }
         shardPollTotal.increment();
         if (!overloadGuard.shouldRunBatchWork()) {
             log.warn("[SHARD-POLLER] Skipping cycle — system overload (heap pressure)");
@@ -141,6 +151,9 @@ public class OutboxShardedPoller {
                 shardEventsDispatched.increment();
                 shardRouter.recordDispatched(aggregateType);
                 throttle.recordSuccess(aggregateType);
+                if (dualDeliveryCoordinator != null) {
+                    dualDeliveryCoordinator.recordPollerDelivery();
+                }
             } catch (Exception e) {
                 log.error("[SHARD-POLLER] Error dispatching event id={} type={}", id, aggregateType, e);
                 throttle.recordFailure(aggregateType);

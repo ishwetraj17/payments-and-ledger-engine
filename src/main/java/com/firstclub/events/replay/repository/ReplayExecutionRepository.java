@@ -19,4 +19,7 @@ public interface ReplayExecutionRepository extends JpaRepository<ReplayExecution
 
     /** Returns the single most-recent execution with a given status. */
     Optional<ReplayExecution> findFirstByStatusOrderByStartedAtDesc(String status);
+
+    /** Counts executions currently in the given status (used for concurrency cap). */
+    long countByStatus(String status);
 }

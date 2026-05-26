@@ -127,6 +127,76 @@ public class UnifiedDlqController {
         ));
     }
 
+    // ── Bulk replay by failure class ─────────────────────────────────────────
+
+    /**
+     * POST /api/v2/admin/dlq/bulk-replay?failureClass=TRANSIENT&dryRun=false
+     *
+     * <p>Replays all TRANSIENT (or specified class) outbox DLQ entries in a
+     * single operation.  Only TRANSIENT entries are safe for bulk replay;
+     * PERMANENT entries must be replayed individually after investigation.
+     *
+     * <p>When {@code dryRun=true} the response contains the would-be count but
+     * no entries are replayed.
+     */
+    @Operation(summary = "Bulk replay outbox DLQ entries by failure class",
+               description = "Safe for TRANSIENT entries. PERMANENT entries are excluded unless explicitly requested. "
+                           + "dryRun=true counts without replaying.")
+    @PostMapping("/bulk-replay")
+    public ResponseEntity<Map<String, Object>> bulkReplay(
+            @Parameter(description = "Failure class to bulk-replay (default TRANSIENT)")
+            @RequestParam(defaultValue = "TRANSIENT") String failureClass,
+            @Parameter(description = "When true, count entries without replaying them")
+            @RequestParam(defaultValue = "false") boolean dryRun,
+            @Parameter(description = "Max entries to process in this call (default 200, max 1000)")
+            @RequestParam(defaultValue = "200") int limit) {
+
+        if (limit > 1000) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "limit must not exceed 1000"));
+        }
+
+        DlqFailureClass targetClass;
+        try {
+            targetClass = DlqFailureClass.valueOf(failureClass.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Unknown failureClass: " + failureClass));
+        }
+
+        List<DeadLetterMessage> candidates = dlmRepo.findAll().stream()
+                .filter(m -> targetClass.equals(m.getFailureClass()))
+                .limit(limit)
+                .toList();
+
+        int total   = candidates.size();
+        int replayed = 0;
+        int failed  = 0;
+        List<Long> failedIds = new ArrayList<>();
+
+        if (!dryRun) {
+            for (DeadLetterMessage msg : candidates) {
+                try {
+                    dlqOpsService.retryDlqEntry(msg.getId());
+                    replayed++;
+                } catch (Exception e) {
+                    failed++;
+                    failedIds.add(msg.getId());
+                }
+            }
+        }
+
+        return ResponseEntity.ok(Map.of(
+                "failureClass", failureClass,
+                "dryRun",       dryRun,
+                "total",        total,
+                "replayed",     dryRun ? 0 : replayed,
+                "failed",       dryRun ? 0 : failed,
+                "failedIds",    failedIds,
+                "wouldReplay",  dryRun ? total : replayed
+        ));
+    }
+
     // ── Outbox DLQ operations ────────────────────────────────────────────────
 
     /**

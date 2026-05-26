@@ -14,6 +14,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -33,6 +34,11 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <p>Topology state-change events (lag exceeded / recovered) are recorded via
  * {@link TopologyEventRecorder} when one is available in the application context.
+ *
+ * <h3>Failback hysteresis</h3>
+ * To prevent oscillation when lag hovers around the threshold, the replica is
+ * only re-enabled after {@code app.datasource.replica.recovery-cycles} (default 3)
+ * consecutive safe readings.  A single unsafe reading immediately disables the replica.
  *
  * <p>Only active when {@code app.datasource.replica.enabled=true}.
  */
@@ -57,9 +63,15 @@ public class ReplicaLagDetector {
     @Value("${app.datasource.replica.max-lag-seconds:30}")
     private long maxLagSeconds = 30;
 
-    private final AtomicLong    replayLagSeconds = new AtomicLong(0);
-    private final AtomicLong    writeLagSeconds  = new AtomicLong(0);
-    private final AtomicBoolean replicaSafe      = new AtomicBoolean(true);
+    /** Number of consecutive safe readings required before re-enabling replica routing. */
+    @Value("${app.datasource.replica.recovery-cycles:3}")
+    private int recoveryCycles = 3;
+
+    private final AtomicLong    replayLagSeconds    = new AtomicLong(0);
+    private final AtomicLong    writeLagSeconds     = new AtomicLong(0);
+    private final AtomicBoolean replicaSafe         = new AtomicBoolean(true);
+    /** Counts consecutive safe readings since the last unsafe event. Reset on each unsafe reading. */
+    private final AtomicInteger consecutiveSafeCount = new AtomicInteger(0);
 
     public ReplicaLagDetector(JdbcTemplate jdbcTemplate,
                               javax.sql.DataSource dataSource,
@@ -109,20 +121,36 @@ public class ReplicaLagDetector {
                 log.debug("[REPLICA-LAG] Could not query write_lag: {}", e.getMessage());
             }
 
-            boolean safe    = replayLag <= maxLagSeconds;
-            boolean wasSafe = replicaSafe.getAndSet(safe);
+            boolean currentlyWithinThreshold = replayLag <= maxLagSeconds;
+            boolean wasSafe = replicaSafe.get();
 
-            if (routingDataSource != null) {
-                routingDataSource.setReplicaRegistered(safe);
-            }
-
-            if (!safe && wasSafe) {
-                log.warn("[REPLICA-LAG] Replay lag {}s exceeds threshold {}s — falling back to primary",
-                        replayLag, maxLagSeconds);
-                notifyTopology(TopologyEventType.REPLICA_LAG_EXCEEDED, replayLag);
-            } else if (safe && !wasSafe) {
-                log.info("[REPLICA-LAG] Replay lag {}s within threshold — replica routing restored", replayLag);
-                notifyTopology(TopologyEventType.REPLICA_LAG_RECOVERED, replayLag);
+            if (!currentlyWithinThreshold) {
+                // Unsafe reading: immediately fall back; reset hysteresis counter
+                consecutiveSafeCount.set(0);
+                if (wasSafe) {
+                    replicaSafe.set(false);
+                    if (routingDataSource != null) {
+                        routingDataSource.setReplicaRegistered(false);
+                    }
+                    log.warn("[REPLICA-LAG] Replay lag {}s exceeds threshold {}s — falling back to primary",
+                            replayLag, maxLagSeconds);
+                    notifyTopology(TopologyEventType.REPLICA_LAG_EXCEEDED, replayLag);
+                }
+            } else {
+                // Safe reading: only restore after recoveryCycles consecutive safe readings
+                int consecutive = consecutiveSafeCount.incrementAndGet();
+                if (!wasSafe && consecutive >= recoveryCycles) {
+                    replicaSafe.set(true);
+                    if (routingDataSource != null) {
+                        routingDataSource.setReplicaRegistered(true);
+                    }
+                    log.info("[REPLICA-LAG] Replay lag {}s within threshold after {} safe readings — replica routing restored",
+                            replayLag, consecutive);
+                    notifyTopology(TopologyEventType.REPLICA_LAG_RECOVERED, replayLag);
+                } else if (!wasSafe) {
+                    log.debug("[REPLICA-LAG] Safe reading {}/{} — waiting for hysteresis before restoring replica",
+                            consecutive, recoveryCycles);
+                }
             }
         } catch (Exception e) {
             log.debug("[REPLICA-LAG] Could not query replication lag: {}", e.getMessage());

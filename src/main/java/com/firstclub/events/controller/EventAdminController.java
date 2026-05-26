@@ -134,4 +134,28 @@ public class EventAdminController {
         }
         return ResponseEntity.ok(eventReplayService.listExecutionsByStatus("RUNNING"));
     }
+
+    /**
+     * POST /api/v2/admin/events/replay/{executionId}/cancel
+     *
+     * <p>Signals an in-flight replay to stop at the next page boundary.
+     * Already-replayed events are not rolled back.  Returns 200 if the signal
+     * was registered, 404 if no such execution is currently running.
+     */
+    @Operation(summary = "Cancel an in-flight replay execution",
+               description = "Sets a cancellation flag; the execution stops at the next page boundary. "
+                           + "Already-replayed events are not rolled back.")
+    @PostMapping("/replay/{executionId}/cancel")
+    public ResponseEntity<Object> cancelReplay(
+            @Parameter(description = "Execution ID to cancel") @PathVariable Long executionId) {
+
+        boolean signalled = eventReplayService.cancelReplay(executionId);
+        if (!signalled) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(java.util.Map.of(
+                "executionId", executionId,
+                "message", "Cancellation signal registered — execution will stop at next page boundary"
+        ));
+    }
 }

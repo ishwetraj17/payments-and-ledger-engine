@@ -147,7 +147,7 @@ class ReplicaLagDetectorTest {
         }
 
         @Test
-        @DisplayName("testReplayLagBelowThreshold_enablesReplica")
+        @DisplayName("testReplayLagBelowThreshold_enablesReplicaAfterHysteresis")
         void testReplayLagBelowThreshold_enablesReplica() {
             // First: set unsafe state
             when(jdbcTemplate.queryForObject(eq(REPLAY_LAG_QUERY), eq(Long.class))).thenReturn(45L);
@@ -155,13 +155,45 @@ class ReplicaLagDetectorTest {
             detector.checkLag();
             assertThat(detector.isReplicaSafe()).isFalse();
 
-            // Then: lag drops below threshold → replica re-enabled
+            // Hysteresis: require recoveryCycles (default=3) consecutive safe readings before restoring
             when(jdbcTemplate.queryForObject(eq(REPLAY_LAG_QUERY), eq(Long.class))).thenReturn(10L);
             when(jdbcTemplate.queryForObject(eq(WRITE_LAG_QUERY),  eq(Long.class))).thenReturn(5L);
-            detector.checkLag();
-
+            detector.checkLag(); // safe reading 1 — still not restored
+            assertThat(detector.isReplicaSafe()).isFalse();
+            detector.checkLag(); // safe reading 2 — still not restored
+            assertThat(detector.isReplicaSafe()).isFalse();
+            detector.checkLag(); // safe reading 3 — now restored (>= recoveryCycles)
             assertThat(detector.isReplicaSafe()).isTrue();
             assertThat(detector.currentReplayLagSeconds()).isEqualTo(10L);
+        }
+
+        @Test
+        @DisplayName("testUnsafeReadingResetsHysteresisCounter")
+        void testUnsafeReadingResetsHysteresisCounter() {
+            // First: set unsafe state
+            when(jdbcTemplate.queryForObject(eq(REPLAY_LAG_QUERY), eq(Long.class))).thenReturn(45L);
+            when(jdbcTemplate.queryForObject(eq(WRITE_LAG_QUERY),  eq(Long.class))).thenReturn(20L);
+            detector.checkLag();
+            assertThat(detector.isReplicaSafe()).isFalse();
+
+            // Two safe readings...
+            when(jdbcTemplate.queryForObject(eq(REPLAY_LAG_QUERY), eq(Long.class))).thenReturn(10L);
+            detector.checkLag();
+            detector.checkLag();
+            assertThat(detector.isReplicaSafe()).isFalse(); // still not restored
+
+            // One unsafe reading resets the counter
+            when(jdbcTemplate.queryForObject(eq(REPLAY_LAG_QUERY), eq(Long.class))).thenReturn(45L);
+            detector.checkLag();
+            assertThat(detector.isReplicaSafe()).isFalse(); // still unsafe
+
+            // Need 3 more consecutive safe readings from scratch
+            when(jdbcTemplate.queryForObject(eq(REPLAY_LAG_QUERY), eq(Long.class))).thenReturn(10L);
+            detector.checkLag();
+            detector.checkLag();
+            assertThat(detector.isReplicaSafe()).isFalse(); // 2 safe — not yet
+            detector.checkLag();
+            assertThat(detector.isReplicaSafe()).isTrue(); // 3 safe — restored
         }
 
         @Test
