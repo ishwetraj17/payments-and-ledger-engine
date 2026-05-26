@@ -37,6 +37,7 @@ public class ReplayMetricsService {
     private final Counter completedDone;
     private final Counter completedFailed;
     private final Counter completedCancelled;
+    private final Counter completedPaused;
     private final Counter eventsReplayed;
     private final Counter eventsBlocked;
     private final Counter eventsFailed;
@@ -62,6 +63,11 @@ public class ReplayMetricsService {
         completedCancelled = Counter.builder("replay.completed.total")
                 .description("Replay executions cancelled by operator")
                 .tag("status", "CANCELLED")
+                .register(registry);
+
+        completedPaused = Counter.builder("replay.completed.total")
+                .description("Replay executions paused by operator (resumable)")
+                .tag("status", "PAUSED")
                 .register(registry);
 
         eventsReplayed = Counter.builder("replay.events.total")
@@ -100,6 +106,7 @@ public class ReplayMetricsService {
             case "DONE"      -> completedDone.increment();
             case "FAILED"    -> completedFailed.increment();
             case "CANCELLED" -> completedCancelled.increment();
+            case "PAUSED"    -> completedPaused.increment();
             default          -> completedFailed.increment(); // treat unknown as failure
         }
     }

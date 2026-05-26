@@ -158,4 +158,52 @@ public class EventAdminController {
                 "message", "Cancellation signal registered — execution will stop at next page boundary"
         ));
     }
+
+    /**
+     * POST /api/v2/admin/events/replay/{executionId}/pause
+     *
+     * <p>Signals an in-flight replay to pause at the next page boundary.
+     * The execution is marked PAUSED with last_cursor preserved; use /resume to continue.
+     * Returns 200 if the signal was registered, 404 if no such execution is running.
+     */
+    @Operation(summary = "Pause an in-flight replay execution",
+               description = "Sets a pause flag; the execution stops at the next page boundary "
+                           + "and is marked PAUSED with last_cursor preserved. Use /resume to continue.")
+    @PostMapping("/replay/{executionId}/pause")
+    public ResponseEntity<Object> pauseReplay(
+            @Parameter(description = "Execution ID to pause") @PathVariable Long executionId) {
+
+        boolean signalled = eventReplayService.pauseReplay(executionId);
+        if (!signalled) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(java.util.Map.of(
+                "executionId", executionId,
+                "message", "Pause signal registered — execution will pause at next page boundary; resume with POST /replay/" + executionId + "/resume"
+        ));
+    }
+
+    /**
+     * POST /api/v2/admin/events/replay/{executionId}/resume
+     *
+     * <p>Resumes a PAUSED replay execution from its last_cursor.
+     * Returns 200 with the resumed execution result, 400 if the execution is not PAUSED,
+     * 404 if not found.
+     */
+    @Operation(summary = "Resume a PAUSED replay execution",
+               description = "Restarts the replay from last_cursor. Only valid for PAUSED executions.")
+    @PostMapping("/replay/{executionId}/resume")
+    public ResponseEntity<Object> resumeReplay(
+            @Parameter(description = "Execution ID to resume") @PathVariable Long executionId) {
+
+        try {
+            var result = eventReplayService.resumeReplay(executionId);
+            return ResponseEntity.accepted().body(result);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(java.util.Map.of(
+                    "executionId", executionId,
+                    "error", e.getMessage()
+            ));
+        }
+    }
 }

@@ -65,12 +65,15 @@ public class EventReplayService {
     private final SchemaCompatibilityValidator schemaCompatibilityValidator;
     private final ReplayAuditLogRepository     auditLogRepository;
 
-    /** Optional — null only in rare test configurations that pre-date Phase 4 metrics wiring. */
+    /** Optional — null only in rare test configurations that pre-date Phase 4 metrics wiring. Package-private for test injection. */
     @Autowired(required = false)
-    private ReplayMetricsService replayMetricsService;
+    ReplayMetricsService replayMetricsService;
 
     /** In-flight cancellation signals keyed by executionId. Set to true to request stop. */
     private final ConcurrentMap<Long, AtomicBoolean> cancellationFlags = new ConcurrentHashMap<>();
+
+    /** In-flight pause signals keyed by executionId. Set to true to request pause at next page boundary. */
+    private final ConcurrentMap<Long, AtomicBoolean> pauseSignals = new ConcurrentHashMap<>();
 
     // ── Single-event replay ───────────────────────────────────────────────────
 
@@ -162,6 +165,50 @@ public class EventReplayService {
         return true;
     }
 
+    /**
+     * Signals an in-flight replay to pause at the next page boundary.
+     * The execution is marked PAUSED with last_cursor preserved; it can be resumed later.
+     *
+     * @param executionId the replay execution to pause
+     * @return true if the pause signal was registered, false if no such execution is running
+     */
+    public boolean pauseReplay(Long executionId) {
+        AtomicBoolean flag = pauseSignals.get(executionId);
+        if (flag == null) {
+            return false;
+        }
+        flag.set(true);
+        log.info("[REPLAY] Pause requested for executionId={}", executionId);
+        return true;
+    }
+
+    /**
+     * Resumes a PAUSED replay execution from its last_cursor.
+     *
+     * @param executionId the PAUSED execution to resume
+     * @return result summary from the resumed execution
+     * @throws IllegalArgumentException if the execution is not in PAUSED status
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public ReplayExecutionResult resumeReplay(Long executionId) {
+        ReplayExecution paused = executionRepository.findById(executionId)
+                .orElseThrow(() -> new IllegalArgumentException("Execution not found: " + executionId));
+        if (!"PAUSED".equals(paused.getStatus())) {
+            throw new IllegalArgumentException(
+                    "Execution " + executionId + " is not PAUSED (status=" + paused.getStatus() + ")");
+        }
+        long resumeFrom = paused.getLastCursor() != null ? paused.getLastCursor() + 1 : paused.getFromEventId();
+        log.info("[REPLAY] Resuming executionId={} from cursor={} to={}", executionId, resumeFrom, paused.getToEventId());
+
+        // Update status back to RUNNING and clear completedAt
+        markExecutionResumed(executionId);
+
+        return replayWithTrackingInternal(executionId, resumeFrom, paused.getToEventId(),
+                paused.getEventType(), paused.getMerchantId(),
+                "resume:" + (paused.getInitiatedBy() != null ? paused.getInitiatedBy() : "admin"),
+                paused.isDryRun());
+    }
+
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ReplayExecutionResult replayWithTracking(Long fromEventId,
                                                     Long toEventId,
@@ -191,10 +238,29 @@ public class EventReplayService {
                 .build();
         execution = saveExecution(execution);
         Long executionId = execution.getId();
-        AtomicBoolean cancelFlag = new AtomicBoolean(false);
-        cancellationFlags.put(executionId, cancelFlag);
 
         if (replayMetricsService != null) replayMetricsService.recordStarted();
+
+        return replayWithTrackingInternal(executionId, fromEventId, toEventId,
+                eventType, merchantId, initiatedBy, dryRun);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    ReplayExecutionResult replayWithTrackingInternal(Long executionId,
+                                                     Long fromEventId,
+                                                     Long toEventId,
+                                                     String eventType,
+                                                     Long merchantId,
+                                                     String initiatedBy,
+                                                     boolean dryRun) {
+        String ref = executionRepository.findById(executionId)
+                .map(ReplayExecution::getExecutionRef)
+                .orElse("unknown");
+
+        AtomicBoolean cancelFlag = new AtomicBoolean(false);
+        AtomicBoolean pauseFlag  = new AtomicBoolean(false);
+        cancellationFlags.put(executionId, cancelFlag);
+        pauseSignals.put(executionId, pauseFlag);
 
         int totalCandidate = 0;
         int totalReplayed  = 0;
@@ -216,6 +282,16 @@ public class EventReplayService {
                     flushAuditBatch(new ArrayList<>(auditBatch));
                     auditBatch.clear();
                     if (replayMetricsService != null) replayMetricsService.recordCompleted("CANCELLED");
+                    return new ReplayExecutionResult(executionId, ref, totalReplayed, totalBlocked, totalFailed, dryRun);
+                }
+
+                if (pauseFlag.get()) {
+                    log.info("[REPLAY] Execution {} paused at cursor={}", executionId, cursor);
+                    finaliseExecution(executionId, "PAUSED", "Paused by operator",
+                            totalCandidate, totalReplayed, totalBlocked, totalFailed, cursor - 1);
+                    flushAuditBatch(new ArrayList<>(auditBatch));
+                    auditBatch.clear();
+                    if (replayMetricsService != null) replayMetricsService.recordCompleted("PAUSED");
                     return new ReplayExecutionResult(executionId, ref, totalReplayed, totalBlocked, totalFailed, dryRun);
                 }
 
@@ -310,6 +386,7 @@ public class EventReplayService {
             if (replayMetricsService != null) replayMetricsService.recordCompleted("FAILED");
         } finally {
             cancellationFlags.remove(executionId);
+            pauseSignals.remove(executionId);
         }
 
         return new ReplayExecutionResult(executionId, ref, totalReplayed, totalBlocked, totalFailed, dryRun);
@@ -375,6 +452,15 @@ public class EventReplayService {
                 exec.setErrorMessage(errorMessage.substring(
                         0, Math.min(errorMessage.length(), 2000)));
             }
+            executionRepository.save(exec);
+        });
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void markExecutionResumed(Long executionId) {
+        executionRepository.findById(executionId).ifPresent(exec -> {
+            exec.setStatus("RUNNING");
+            exec.setCompletedAt(null);
             executionRepository.save(exec);
         });
     }
