@@ -59,8 +59,8 @@ class ReplayExecutionTrackingTest {
         lenient().when(executionRepository.countByStatus("RUNNING")).thenReturn(0L);
         // Default: return empty lists for schema compatibility checks (lenient — not all tests hit replayEvent)
         lenient().when(schemaCompatibilityValidator.validateVersionJump(anyInt(), anyInt())).thenReturn(List.of());
-        // Default: return the saved entity with a generated ID
-        when(executionRepository.save(any(ReplayExecution.class))).thenAnswer(inv -> {
+        // Default: return the saved entity with a generated ID (lenient — not all tests call save)
+        lenient().when(executionRepository.save(any(ReplayExecution.class))).thenAnswer(inv -> {
             ReplayExecution exec = inv.getArgument(0);
             if (exec.getId() == null) {
                 ReplayExecution withId = ReplayExecution.builder()
@@ -78,7 +78,8 @@ class ReplayExecutionTrackingTest {
             }
             return exec;
         });
-        when(executionRepository.findById(anyLong())).thenAnswer(inv -> {
+        // Default: return an execution record (lenient — not all tests use findById)
+        lenient().when(executionRepository.findById(anyLong())).thenAnswer(inv -> {
             ReplayExecution exec = ReplayExecution.builder()
                     .id(inv.getArgument(0))
                     .status("RUNNING")
@@ -174,6 +175,27 @@ class ReplayExecutionTrackingTest {
 
         assertThat(result.blocked()).isEqualTo(1);
         assertThat(result.replayed()).isEqualTo(0);
+    }
+
+    // ── cancelReplay ─────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("cancelReplay — returns false when no in-flight execution with that ID")
+    void cancelReplay_noActiveExecution_returnsFalse() {
+        boolean result = eventReplayService.cancelReplay(9999L);
+        assertThat(result).isFalse();
+    }
+
+    @Test
+    @DisplayName("concurrency cap — throws when MAX_CONCURRENT_REPLAYS active executions exist")
+    void concurrencyCap_throwsWhenAtMax() {
+        lenient().when(executionRepository.countByStatus("RUNNING"))
+                .thenReturn((long) EventReplayService.MAX_CONCURRENT_REPLAYS);
+
+        assertThatThrownBy(() ->
+                eventReplayService.replayWithTracking(FROM_ID, TO_ID, null, null, "test", false))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("concurrent replays");
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
