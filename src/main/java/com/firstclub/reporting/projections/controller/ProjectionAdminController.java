@@ -361,6 +361,30 @@ public class ProjectionAdminController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    /**
+     * POST /api/v2/admin/projections/rebuild-executions/{executionId}/cancel
+     *
+     * <p>Requests best-effort cancellation of a BUILDING or PENDING rebuild.
+     * The execution is marked CANCELLED immediately; the underlying scan thread
+     * may complete before observing the flag — treat any partial data as unreliable.
+     * Returns 200 if cancelled, 404 if the execution is not active.
+     */
+    @Operation(summary = "Cancel an in-progress projection rebuild",
+               description = "Best-effort: marks execution CANCELLED immediately. Underlying scan may still complete.")
+    @PostMapping("/rebuild-executions/{executionId}/cancel")
+    public ResponseEntity<Object> cancelRebuild(
+            @Parameter(description = "Execution ID to cancel") @PathVariable Long executionId) {
+
+        boolean cancelled = rebuildCoordinator.cancelRebuild(executionId);
+        if (!cancelled) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(Map.of(
+                "executionId", executionId,
+                "message", "Rebuild marked CANCELLED — data from this execution should be treated as unreliable"
+        ));
+    }
+
     // ── Lag monitoring (Phase 19) ─────────────────────────────────────────────
 
     @Operation(summary = "Get staleness lag for all projections",

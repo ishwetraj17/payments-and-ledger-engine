@@ -40,7 +40,7 @@ public class DualDeliveryCoordinator {
     private Counter dedupSkips;
 
     @PostConstruct
-    void registerMetrics() {
+    public void registerMetrics() {
         pollerDeliveries = Counter.builder("outbox.delivery.mode")
                 .description("Events delivered by the in-process outbox poller")
                 .tag("mode", "polling")

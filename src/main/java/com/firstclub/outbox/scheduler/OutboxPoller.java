@@ -43,9 +43,9 @@ public class OutboxPoller {
     private final AdaptiveOutboxBatchSizer batchSizer;
     private final OutboxThroughputMetrics  throughputMetrics;
 
-    /** Optional — null when CDC package is not on classpath (rare). */
+    /** Optional — null when CDC package is not on classpath (rare). Package-private for testing. */
     @Autowired(required = false)
-    private DualDeliveryCoordinator dualDeliveryCoordinator;
+    DualDeliveryCoordinator dualDeliveryCoordinator;
 
     @Scheduled(fixedRate = 30_000, initialDelay = 10_000)
     public void poll() {

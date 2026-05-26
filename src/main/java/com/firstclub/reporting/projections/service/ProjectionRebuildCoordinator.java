@@ -131,6 +131,39 @@ public class ProjectionRebuildCoordinator {
         return activeRebuildMap.containsKey(projectionName);
     }
 
+    /**
+     * Requests cancellation of a rebuild execution.
+     *
+     * <p>Because the rebuild delegate ({@link ProjectionRebuildService}) runs as a
+     * single synchronous scan, cancellation is <em>best-effort</em>: the execution is
+     * immediately marked CANCELLED in the database and removed from the in-memory active
+     * map, but the underlying DB scan thread may continue to completion before it
+     * observes the flag.  Consumers should treat a CANCELLED execution's partial data
+     * as unreliable and start a fresh rebuild.
+     *
+     * @param executionId the execution to cancel
+     * @return {@code true} if the execution was found and marked CANCELLED;
+     *         {@code false} if it was not active (already done/failed, or unknown)
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean cancelRebuild(Long executionId) {
+        return executionRepo.findById(executionId)
+                .filter(exec -> STATUS_BUILDING.equals(exec.getStatus())
+                             || STATUS_PENDING.equals(exec.getStatus()))
+                .map(exec -> {
+                    exec.setStatus("CANCELLED");
+                    exec.setCompletedAt(java.time.LocalDateTime.now());
+                    exec.setErrorMessage("Cancelled by operator");
+                    executionRepo.save(exec);
+                    activeRebuildMap.values().remove(executionId);
+                    log.info("ProjectionRebuildCoordinator: execution {} CANCELLED", executionId);
+                    meterRegistry.counter("projection.rebuild.completed",
+                            "projection", exec.getProjectionName(), "outcome", "cancelled").increment();
+                    return true;
+                })
+                .orElse(false);
+    }
+
     // ── Internal async build ──────────────────────────────────────────────────
 
     /**
