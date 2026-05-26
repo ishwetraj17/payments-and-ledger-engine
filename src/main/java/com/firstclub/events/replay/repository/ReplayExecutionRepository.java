@@ -3,6 +3,7 @@ package com.firstclub.events.replay.repository;
 import com.firstclub.events.replay.entity.ReplayExecution;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,4 +23,10 @@ public interface ReplayExecutionRepository extends JpaRepository<ReplayExecution
 
     /** Counts executions currently in the given status (used for concurrency cap). */
     long countByStatus(String status);
+
+    /**
+     * Finds RUNNING executions that started before {@code threshold} — used by the
+     * stuck-replay recovery scheduler to detect orphaned JVM-crash survivors.
+     */
+    List<ReplayExecution> findByStatusAndStartedAtBefore(String status, LocalDateTime threshold);
 }

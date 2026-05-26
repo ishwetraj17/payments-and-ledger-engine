@@ -12,6 +12,7 @@ import com.firstclub.events.schema.SchemaCompatibilityValidator;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -63,6 +64,10 @@ public class EventReplayService {
     private final ReplayExecutionRepository    executionRepository;
     private final SchemaCompatibilityValidator schemaCompatibilityValidator;
     private final ReplayAuditLogRepository     auditLogRepository;
+
+    /** Optional — null only in rare test configurations that pre-date Phase 4 metrics wiring. */
+    @Autowired(required = false)
+    private ReplayMetricsService replayMetricsService;
 
     /** In-flight cancellation signals keyed by executionId. Set to true to request stop. */
     private final ConcurrentMap<Long, AtomicBoolean> cancellationFlags = new ConcurrentHashMap<>();
@@ -189,6 +194,8 @@ public class EventReplayService {
         AtomicBoolean cancelFlag = new AtomicBoolean(false);
         cancellationFlags.put(executionId, cancelFlag);
 
+        if (replayMetricsService != null) replayMetricsService.recordStarted();
+
         int totalCandidate = 0;
         int totalReplayed  = 0;
         int totalBlocked   = 0;
@@ -208,6 +215,7 @@ public class EventReplayService {
                             totalCandidate, totalReplayed, totalBlocked, totalFailed, cursor - 1);
                     flushAuditBatch(new ArrayList<>(auditBatch));
                     auditBatch.clear();
+                    if (replayMetricsService != null) replayMetricsService.recordCompleted("CANCELLED");
                     return new ReplayExecutionResult(executionId, ref, totalReplayed, totalBlocked, totalFailed, dryRun);
                 }
 
@@ -258,6 +266,9 @@ public class EventReplayService {
                             .skipReason(auditSkipReason)
                             .errorMessage(auditErrorMsg)
                             .build());
+                    if (replayMetricsService != null && auditOutcome != null) {
+                        replayMetricsService.recordEventOutcome(auditOutcome);
+                    }
 
                     cursor = event.getId() + 1;
                     sinceCheckpoint++;
@@ -284,6 +295,7 @@ public class EventReplayService {
                 auditBatch.clear();
             }
 
+            if (replayMetricsService != null) replayMetricsService.recordCompleted("DONE");
             log.info("ReplayWithTracking complete: executionId={} replayed={} blocked={} failed={} dryRun={}",
                     executionId, totalReplayed, totalBlocked, totalFailed, dryRun);
 
@@ -295,6 +307,7 @@ public class EventReplayService {
                 flushAuditBatch(new ArrayList<>(auditBatch));
                 auditBatch.clear();
             }
+            if (replayMetricsService != null) replayMetricsService.recordCompleted("FAILED");
         } finally {
             cancellationFlags.remove(executionId);
         }

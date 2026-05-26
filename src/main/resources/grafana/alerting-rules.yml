@@ -1,0 +1,293 @@
+---
+# FirstClub Payments & Ledger Engine — Prometheus Alerting Rules
+# Load with: --rule.files=alerting-rules.yml (Prometheus) or import to Grafana Alerting
+#
+# All thresholds are tuned for a single-node staging/production deployment handling
+# ≤ 10k events/day. Adjust multipliers for higher throughput environments.
+#
+# Severity levels:
+#   critical  — page on-call immediately (P1)
+#   warning   — Slack alert, investigate within 1 hour (P2)
+#   info      — Grafana annotation, no action required immediately
+
+groups:
+
+  # ============================================================
+  # OUTBOX PIPELINE
+  # ============================================================
+  - name: outbox_pipeline
+    rules:
+
+      - alert: OutboxBacklogAgeCritical
+        expr: outbox_stuck_age_seconds > 300
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Outbox backlog age exceeds 5 minutes"
+          description: >
+            The oldest NEW outbox event has been waiting {{ $value | humanizeDuration }}.
+            This indicates the outbox poller is stopped or severely blocked.
+            Check: OutboxPoller logs, DB connectivity, KAFKA_ONLY mode flag.
+          runbook_url: "https://wiki/firstclub/outbox-runbook#stuck-events"
+
+      - alert: OutboxBacklogAgeWarning
+        expr: outbox_stuck_age_seconds > 60
+        for: 3m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Outbox backlog age exceeds 1 minute"
+          description: "Oldest NEW outbox event age: {{ $value | humanizeDuration }}. Monitor for growth."
+
+      - alert: OutboxStuckEventsHigh
+        expr: outbox_stuck_count > 10
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "{{ $value }} outbox events stuck for >15 minutes"
+          description: "Outbox events are not being processed. Investigate OutboxPoller and DB locks."
+
+      - alert: OutboxSlaBreachRateHigh
+        expr: rate(outbox_queue_sla_breach_total[10m]) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Outbox SLA breaches accumulating"
+          description: "{{ $value | humanize }} SLA breaches/s over last 10m."
+
+  # ============================================================
+  # REPLAY PIPELINE
+  # ============================================================
+  - name: replay_pipeline
+    rules:
+
+      - alert: ReplayExecutionFailed
+        expr: increase(replay_completed_total{status="FAILED"}[1h]) >= 1
+        for: 0m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Replay execution failed"
+          description: >
+            {{ $value }} replay execution(s) failed in the last hour.
+            Check EventReplayService logs for the execution ID and error.
+            Operators may need to re-run from last_cursor after fixing the root cause.
+          runbook_url: "https://wiki/firstclub/replay-runbook#failed-execution"
+
+      - alert: ReplayStuckExecutionRecovered
+        expr: increase(replay_stuck_recovered_total[1h]) >= 1
+        for: 0m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Stuck replay execution force-failed by recovery scheduler"
+          description: >
+            A RUNNING replay execution was abandoned (JVM crash or OOM) and has been
+            force-failed.  The original replay may need to be re-run from the last_cursor
+            shown in the execution record.  Investigate the JVM logs around the replay
+            start time for OOM or crash signals.
+
+      - alert: ReplayConcurrencyCapSustained
+        expr: replay_active >= 3
+        for: 15m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Replay at concurrency cap for 15+ minutes"
+          description: >
+            {{ $value }} replay executions are running simultaneously (cap=3).
+            New replay requests will be rejected with 429 until an execution completes.
+            Consider cancelling non-urgent replays.
+
+  # ============================================================
+  # DLQ
+  # ============================================================
+  - name: dlq
+    rules:
+
+      - alert: DlqDepthHigh
+        expr: dlq_total_entries > 100
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "DLQ depth exceeds 100 entries"
+          description: >
+            {{ $value }} entries in the unified DLQ. Review and bulk-replay or quarantine.
+            Use POST /api/v2/admin/dlq/bulk-replay with dryRun=true first.
+
+      - alert: DlqDepthCritical
+        expr: dlq_total_entries > 1000
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "DLQ depth critical: {{ $value }} entries"
+          description: >
+            Over 1000 events in the DLQ. Downstream consumers are likely not processing
+            events. Immediate triage required to prevent further message loss.
+
+      - alert: DlqAgeExceedsDay
+        expr: dlq_oldest_entry_age_hours > 24
+        for: 0m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Oldest DLQ entry is {{ $value }}h old"
+          description: "DLQ entries over 24h old indicate unresolved delivery failures."
+
+  # ============================================================
+  # REPLICA LAG / DB ROUTING
+  # ============================================================
+  - name: replica_routing
+    rules:
+
+      - alert: ReplicaLagHigh
+        expr: db_replica_replay_lag_seconds > 30
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "DB replica replay lag {{ $value | humanizeDuration }}"
+          description: >
+            Replica is lagging behind primary by {{ $value }}s.
+            Read traffic will be routed to primary until lag recovers.
+            Monitor for primary overload under redirected read load.
+
+      - alert: ReplicaLagCritical
+        expr: db_replica_replay_lag_seconds > 120
+        for: 2m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "DB replica severely lagged: {{ $value | humanizeDuration }}"
+          description: >
+            Replica lag exceeds 2 minutes.  All reads are hitting primary.
+            This may cascade to primary overload.  Investigate replica host.
+
+      - alert: ReplicaDisabledForExtendedPeriod
+        expr: db_replica_safe == 0
+        for: 30m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Replica routing disabled for 30+ minutes"
+          description: "Primary is handling all reads. Monitor for capacity pressure."
+
+  # ============================================================
+  # PROJECTION REBUILD
+  # ============================================================
+  - name: projection_rebuild
+    rules:
+
+      - alert: ProjectionRebuildRunning
+        expr: projection_rebuild_active > 0
+        for: 60m
+        labels:
+          severity: info
+          team: platform
+        annotations:
+          summary: "Projection rebuild running for 60+ minutes"
+          description: >
+            A projection rebuild has been running for over an hour.
+            This is informational for large projections. Alert if still running at 4h.
+
+      - alert: ProjectionRebuildLongRunning
+        expr: projection_rebuild_active > 0
+        for: 240m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Projection rebuild running for 4+ hours"
+          description: >
+            Unusually long rebuild. Check ProjectionRebuildCoordinator logs.
+            May indicate a stuck scan thread or very large projection table.
+
+  # ============================================================
+  # API / LATENCY SLOs
+  # ============================================================
+  - name: api_slos
+    rules:
+
+      - alert: ApiP99LatencyHigh
+        expr: histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job="firstclub"}[5m])) > 2
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "API P99 latency {{ $value | humanizeDuration }}"
+          description: "P99 API response time exceeds 2s SLO for 5 minutes."
+
+      - alert: ApiErrorRateHigh
+        expr: rate(http_server_requests_seconds_count{status=~"5..",job="firstclub"}[5m]) / rate(http_server_requests_seconds_count{job="firstclub"}[5m]) * 100 > 1
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "API 5xx error rate {{ $value | humanize }}%"
+          description: "Error rate exceeds 1% SLO. Check application logs immediately."
+
+      - alert: ApiErrorRateCritical
+        expr: rate(http_server_requests_seconds_count{status=~"5..",job="firstclub"}[5m]) / rate(http_server_requests_seconds_count{job="firstclub"}[5m]) * 100 > 5
+        for: 2m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "API 5xx error rate critical: {{ $value | humanize }}%"
+          description: "Error rate exceeds 5% SLO. Incident declaration likely needed."
+
+  # ============================================================
+  # JVM / SYSTEM HEALTH
+  # ============================================================
+  - name: jvm_health
+    rules:
+
+      - alert: JvmHeapUsageHigh
+        expr: jvm_memory_used_bytes{area="heap"} / jvm_memory_max_bytes{area="heap"} * 100 > 85
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "JVM heap usage {{ $value | humanize }}%"
+          description: "Heap usage sustained above 85%. GC pressure imminent. Consider scaling."
+
+      - alert: JvmHeapUsageCritical
+        expr: jvm_memory_used_bytes{area="heap"} / jvm_memory_max_bytes{area="heap"} * 100 > 95
+        for: 2m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "JVM heap near exhaustion: {{ $value | humanize }}%"
+          description: "OOM imminent. Restart JVM instance and investigate memory leak."
+
+      - alert: ThreadPoolExhaustion
+        expr: hikaricp_connections_active / hikaricp_connections_max * 100 > 90
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "HikariCP pool {{ $labels.pool }} at {{ $value | humanize }}% capacity"
+          description: "DB connection pool near exhaustion. Check for long-running transactions or connection leaks."
