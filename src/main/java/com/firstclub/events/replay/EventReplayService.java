@@ -1,7 +1,9 @@
 package com.firstclub.events.replay;
 
 import com.firstclub.events.entity.DomainEvent;
+import com.firstclub.events.replay.entity.ReplayAuditLogEntry;
 import com.firstclub.events.replay.entity.ReplayExecution;
+import com.firstclub.events.replay.repository.ReplayAuditLogRepository;
 import com.firstclub.events.replay.repository.ReplayExecutionRepository;
 import com.firstclub.events.repository.DomainEventRepository;
 import com.firstclub.events.schema.DomainEventEnvelope;
@@ -18,6 +20,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -54,11 +57,12 @@ public class EventReplayService {
     /** Hard cap on concurrent tracked replay executions to prevent CPU/DB overload. */
     static final int MAX_CONCURRENT_REPLAYS = 3;
 
-    private final DomainEventRepository       domainEventRepository;
-    private final PayloadMigrationRegistry    migrationRegistry;
-    private final ReplaySafetyService         replaySafetyService;
-    private final ReplayExecutionRepository   executionRepository;
+    private final DomainEventRepository        domainEventRepository;
+    private final PayloadMigrationRegistry     migrationRegistry;
+    private final ReplaySafetyService          replaySafetyService;
+    private final ReplayExecutionRepository    executionRepository;
     private final SchemaCompatibilityValidator schemaCompatibilityValidator;
+    private final ReplayAuditLogRepository     auditLogRepository;
 
     /** In-flight cancellation signals keyed by executionId. Set to true to request stop. */
     private final ConcurrentMap<Long, AtomicBoolean> cancellationFlags = new ConcurrentHashMap<>();
@@ -191,6 +195,7 @@ public class EventReplayService {
         int totalFailed    = 0;
         int sinceCheckpoint = 0;
         long cursor = fromEventId;
+        List<ReplayAuditLogEntry> auditBatch = new ArrayList<>();
 
         log.info("ReplayWithTracking: executionId={} ref={} from={} to={} eventType={} merchantId={} dryRun={}",
                 executionId, ref, fromEventId, toEventId, eventType, merchantId, dryRun);
@@ -201,6 +206,8 @@ public class EventReplayService {
                     log.info("[REPLAY] Execution {} cancelled at cursor={}", executionId, cursor);
                     finaliseExecution(executionId, "CANCELLED", "Cancelled by operator",
                             totalCandidate, totalReplayed, totalBlocked, totalFailed, cursor - 1);
+                    flushAuditBatch(new ArrayList<>(auditBatch));
+                    auditBatch.clear();
                     return new ReplayExecutionResult(executionId, ref, totalReplayed, totalBlocked, totalFailed, dryRun);
                 }
 
@@ -215,29 +222,52 @@ public class EventReplayService {
                 totalCandidate += page.getNumberOfElements();
 
                 for (DomainEvent event : page.getContent()) {
+                    String auditOutcome   = null;
+                    String auditSkipReason = null;
+                    String auditErrorMsg   = null;
                     try {
                         ReplaySafetyService.ReplaySafetyCheckResult safety =
                                 replaySafetyService.checkCanReplay(event);
                         if (!safety.allowed()) {
                             totalBlocked++;
+                            auditOutcome    = "BLOCKED";
+                            auditSkipReason = safety.reason();
                         } else if (!dryRun) {
                             replayEvent(event);
                             totalReplayed++;
+                            auditOutcome = "REPLAYED";
                         } else {
-                            // dry run: count as would-be replayed
                             totalReplayed++;
+                            auditOutcome = "DRY_RUN";
                         }
                     } catch (Exception e) {
                         log.warn("ReplayWithTracking: event {} failed: {}", event.getId(), e.getMessage());
                         totalFailed++;
+                        auditOutcome  = "FAILED";
+                        auditErrorMsg = e.getMessage() != null
+                                ? e.getMessage().substring(0, Math.min(e.getMessage().length(), 2000))
+                                : null;
                     }
+
+                    auditBatch.add(ReplayAuditLogEntry.builder()
+                            .executionId(executionId)
+                            .originalEventId(event.getId())
+                            .eventType(event.getEventType())
+                            .merchantId(event.getMerchantId())
+                            .outcome(auditOutcome)
+                            .skipReason(auditSkipReason)
+                            .errorMessage(auditErrorMsg)
+                            .build());
 
                     cursor = event.getId() + 1;
                     sinceCheckpoint++;
 
                     if (sinceCheckpoint >= CHECKPOINT_INTERVAL) {
+                        List<ReplayAuditLogEntry> toFlush = new ArrayList<>(auditBatch);
+                        auditBatch.clear();
                         checkpointCursor(executionId, cursor - 1,
                                 totalCandidate, totalReplayed, totalBlocked, totalFailed);
+                        flushAuditBatch(toFlush);
                         sinceCheckpoint = 0;
                     }
                 }
@@ -249,6 +279,10 @@ public class EventReplayService {
 
             finaliseExecution(executionId, "DONE", null,
                     totalCandidate, totalReplayed, totalBlocked, totalFailed, cursor - 1);
+            if (!auditBatch.isEmpty()) {
+                flushAuditBatch(new ArrayList<>(auditBatch));
+                auditBatch.clear();
+            }
 
             log.info("ReplayWithTracking complete: executionId={} replayed={} blocked={} failed={} dryRun={}",
                     executionId, totalReplayed, totalBlocked, totalFailed, dryRun);
@@ -257,6 +291,10 @@ public class EventReplayService {
             log.error("ReplayWithTracking FAILED: executionId={}", executionId, e);
             finaliseExecution(executionId, "FAILED", e.getMessage(),
                     totalCandidate, totalReplayed, totalBlocked, totalFailed, cursor - 1);
+            if (!auditBatch.isEmpty()) {
+                flushAuditBatch(new ArrayList<>(auditBatch));
+                auditBatch.clear();
+            }
         } finally {
             cancellationFlags.remove(executionId);
         }
@@ -326,6 +364,13 @@ public class EventReplayService {
             }
             executionRepository.save(exec);
         });
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void flushAuditBatch(List<ReplayAuditLogEntry> entries) {
+        if (!entries.isEmpty()) {
+            auditLogRepository.saveAll(entries);
+        }
     }
 
     // ── Internal ─────────────────────────────────────────────────────────────

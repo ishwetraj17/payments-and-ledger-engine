@@ -6,10 +6,14 @@ import com.firstclub.events.replay.ReplayPolicy;
 import com.firstclub.events.replay.ReplayRangeRequest;
 import com.firstclub.events.replay.ReplayResult;
 import com.firstclub.events.replay.ReplaySafetyService;
+import com.firstclub.events.replay.repository.ReplayAuditLogRepository;
+import com.firstclub.events.replay.repository.ReplayExecutionRepository;
 import com.firstclub.events.repository.DomainEventRepository;
 import com.firstclub.events.schema.DomainEventEnvelope;
 import com.firstclub.events.schema.PayloadMigrationRegistry;
 import com.firstclub.events.schema.PayloadMigrator;
+import com.firstclub.events.schema.SchemaCompatibilityValidator;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -25,6 +29,7 @@ import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDateTime;
 import java.util.List;
+
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
@@ -273,10 +278,21 @@ class Phase13SchemaVersioningTests {
     @DisplayName("EventReplayService")
     class EventReplayServiceTests {
 
-        @Mock DomainEventRepository    domainEventRepository;
-        @Mock PayloadMigrationRegistry migrationRegistry;
-        @Mock ReplaySafetyService      replaySafetyService;
-        @InjectMocks EventReplayService eventReplayService;
+        @Mock DomainEventRepository        domainEventRepository;
+        @Mock PayloadMigrationRegistry     migrationRegistry;
+        @Mock ReplaySafetyService          replaySafetyService;
+        @Mock ReplayExecutionRepository    executionRepository;
+        @Mock SchemaCompatibilityValidator schemaCompatibilityValidator;
+        @Mock ReplayAuditLogRepository     auditLogRepository;
+        @InjectMocks EventReplayService    eventReplayService;
+
+        @BeforeEach
+        void stubNewDependencies() {
+            lenient().when(schemaCompatibilityValidator.validateVersionJump(anyInt(), anyInt()))
+                     .thenReturn(List.of());
+            lenient().when(auditLogRepository.saveAll(anyList()))
+                     .thenAnswer(inv -> inv.getArgument(0, List.class));
+        }
 
         @Test
         @DisplayName("persists replay event with replayed=true and originalEventId set")

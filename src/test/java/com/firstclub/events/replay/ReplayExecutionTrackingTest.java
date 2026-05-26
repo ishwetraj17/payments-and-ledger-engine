@@ -2,6 +2,7 @@ package com.firstclub.events.replay;
 
 import com.firstclub.events.entity.DomainEvent;
 import com.firstclub.events.replay.entity.ReplayExecution;
+import com.firstclub.events.replay.repository.ReplayAuditLogRepository;
 import com.firstclub.events.replay.repository.ReplayExecutionRepository;
 import com.firstclub.events.repository.DomainEventRepository;
 import com.firstclub.events.schema.PayloadMigrationRegistry;
@@ -47,6 +48,9 @@ class ReplayExecutionTrackingTest {
     @Mock
     private SchemaCompatibilityValidator schemaCompatibilityValidator;
 
+    @Mock
+    private ReplayAuditLogRepository     auditLogRepository;
+
     @InjectMocks
     private EventReplayService eventReplayService;
 
@@ -88,6 +92,9 @@ class ReplayExecutionTrackingTest {
                     .build();
             return Optional.of(exec);
         });
+        // Audit log batch writes — return saved entries (lenient — only triggered in tracking tests)
+        lenient().when(auditLogRepository.saveAll(anyList()))
+                .thenAnswer(inv -> inv.getArgument(0, List.class));
     }
 
     // ── testDryRun_countsWithoutPersisting ───────────────────────────────────

@@ -88,9 +88,13 @@ class ReplicaLagChaosTest {
         detector.checkLag();
         assertThat(detector.isReplicaSafe()).isFalse();
 
-        // Step 2: lag drops below threshold → replica should be re-enabled
+        // Step 2: lag drops below threshold — hysteresis requires 3 consecutive safe readings
         when(jdbcTemplate.queryForObject(eq(REPLAY_LAG_QUERY), eq(Long.class))).thenReturn(5L);
         when(jdbcTemplate.queryForObject(eq(WRITE_LAG_QUERY),  eq(Long.class))).thenReturn(3L);
+        detector.checkLag();
+        assertThat(detector.isReplicaSafe()).isFalse(); // still unsafe — only 1/3 safe readings
+        detector.checkLag();
+        assertThat(detector.isReplicaSafe()).isFalse(); // still unsafe — only 2/3 safe readings
         detector.checkLag();
 
         assertThat(detector.isReplicaSafe()).isTrue();

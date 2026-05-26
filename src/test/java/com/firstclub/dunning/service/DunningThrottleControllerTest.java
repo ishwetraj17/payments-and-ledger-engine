@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -26,7 +27,7 @@ class DunningThrottleControllerTest {
     @BeforeEach
     void setUp() {
         controller = new DunningThrottleController(circuitBreaker, dunningAttemptRepository);
-        when(circuitBreaker.getState()).thenReturn(CircuitBreaker.State.CLOSED);
+        when(circuitBreaker.getState(anyString())).thenReturn(CircuitBreaker.State.CLOSED);
         when(dunningAttemptRepository.countByStatus(DunningStatus.SCHEDULED)).thenReturn(0L);
     }
 
@@ -87,7 +88,7 @@ class DunningThrottleControllerTest {
 
     @Test
     void mode_throttled_whenCircuitBreakerOpen() {
-        when(circuitBreaker.getState()).thenReturn(CircuitBreaker.State.OPEN);
+        when(circuitBreaker.getState(anyString())).thenReturn(CircuitBreaker.State.OPEN);
 
         assertThat(controller.currentMode()).isEqualTo(DunningOperationalMode.THROTTLED);
     }
