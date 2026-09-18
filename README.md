@@ -14,7 +14,7 @@ Built by **Shwet Raj** as a long-running engineering depth project — 24 iterat
 ![Java](https://img.shields.io/badge/Java-17%2B-orange?style=flat-square)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.3-brightgreen?style=flat-square)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-blue?style=flat-square)
-![Flyway](https://img.shields.io/badge/Flyway-69%20migrations-red?style=flat-square)
+![Flyway](https://img.shields.io/badge/Flyway-99%20migrations-red?style=flat-square)
 ![Tests](https://img.shields.io/badge/Tests-2071%20passing-success?style=flat-square)
 ![Redis](https://img.shields.io/badge/Redis-opt--in%20layer-DC382D?style=flat-square)
 
