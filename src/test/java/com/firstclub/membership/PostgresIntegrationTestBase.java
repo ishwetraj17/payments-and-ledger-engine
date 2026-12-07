@@ -3,22 +3,22 @@ package com.firstclub.membership;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import com.firstclub.PaymentsAndLedgerApplication;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * Base class for integration tests that require a live PostgreSQL database.
  *
  * <p>A single {@link PostgreSQLContainer} is started once for the whole test run
- * (static initialiser) and reused across all subclasses.  Spring's
+ * by the Testcontainers JUnit extension and reused across all subclasses. Spring's
  * {@link DynamicPropertySource} injects the container's JDBC URL / credentials
  * into the application context before the context is built, so they take
  * precedence over any profile-specific properties.
  *
- * <p>The container is started eagerly via a static initialiser (rather than the
- * {@code @Container} lifecycle annotation) so that it is guaranteed to be
- * running before Spring creates the application context — even when subclasses
- * use {@code @TestInstance(Lifecycle.PER_CLASS)}, which causes
- * {@code postProcessTestInstance} to run before {@code beforeAll}.
+ * <p>Docker-dependent integration tests are skipped when Docker is unavailable.
+ * The Testcontainers JUnit extension manages the shared database container.
  *
  * <p>Flyway is intentionally disabled ({@code spring.flyway.enabled=false}) and
  * DDL is set to {@code create-drop} so that Hibernate creates the full schema from
@@ -39,21 +39,19 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * Implemented by Shwet Raj
  */
 @SpringBootTest(
-        classes = MembershipApplication.class,
+        classes = PaymentsAndLedgerApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT
 )
+@Testcontainers(disabledWithoutDocker = true)
 public abstract class PostgresIntegrationTestBase {
 
     @SuppressWarnings("resource")
+    @Container
     static final PostgreSQLContainer<?> POSTGRES =
             new PostgreSQLContainer<>("postgres:16")
                     .withDatabaseName("membershipdb")
                     .withUsername("membership_user")
                     .withPassword("membership_pass");
-
-    static {
-        POSTGRES.start();
-    }
 
     /**
      * Overrides the datasource and JPA properties with values from the running

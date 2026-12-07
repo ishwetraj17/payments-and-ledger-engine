@@ -15,6 +15,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.*;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -38,22 +39,18 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>{@code GET /api/v2/admin/system/redis/health} returns 200 with status "UP".</li>
  * </ul>
  *
- * <p>The Redis container is started eagerly via a static initialiser so that it
- * is guaranteed to be running before Spring creates the application context.
+ * <p>Docker-dependent integration tests are skipped when Docker is unavailable.
  */
 @DisplayName("Redis Infrastructure — Integration Tests")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class RedisIntegrationTest extends PostgresIntegrationTestBase {
 
     @SuppressWarnings("resource")
+    @Container
     static final GenericContainer<?> REDIS =
             new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
                     .withExposedPorts(6379)
                     .withStartupTimeout(Duration.ofSeconds(60));
-
-    static {
-        REDIS.start();
-    }
 
     @DynamicPropertySource
     static void redisProperties(DynamicPropertyRegistry registry) {

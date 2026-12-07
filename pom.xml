@@ -13,19 +13,19 @@
     </parent>
 
     <groupId>com.firstclub</groupId>
-    <artifactId>membership-program</artifactId>
+    <artifactId>payments-and-ledger-engine</artifactId>
     <version>1.0.0</version>
     <packaging>jar</packaging>
 
-    <name>FirstClub Membership Program</name>
-    <description>Membership management system for FirstClub - Built by Shwet Raj</description>
+    <name>Payments and Ledger Engine</name>
+    <description>Showcase payments and ledger engine built by Shwet Raj</description>
 
     <properties>
         <java.version>17</java.version>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <lombok.version>1.18.30</lombok.version>
+        <lombok.version>1.18.42</lombok.version>
         <mapstruct.version>1.5.5.Final</mapstruct.version>
         <jjwt.version>0.12.5</jjwt.version>
     </properties>

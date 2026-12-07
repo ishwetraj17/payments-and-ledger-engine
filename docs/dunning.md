@@ -103,7 +103,7 @@ the subscription is reactivated or suspended.
 | `DunningScheduler`  | 10 min  | 90 sec        | `dunningScheduler`    |
 
 Both are `@Scheduled` tasks enabled by `@EnableScheduling` on
-`MembershipApplication`.
+`PaymentsAndLedgerApplication`.
 
 ---
 

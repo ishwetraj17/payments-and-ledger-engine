@@ -50,6 +50,7 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
     private final ApiKeyAuthenticator apiKeyAuthenticator;
     private final ObjectMapper        objectMapper;
+    private final MerchantApiKeyRequestPolicy requestPolicy;
 
     @Override
     protected void doFilterInternal(
@@ -79,7 +80,21 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
             MerchantApiKey key = keyOpt.get();
             List<GrantedAuthority> authorities = parseAuthorities(key.getScopesJson(), key.getKeyPrefix());
+            Optional<String> requiredScope = requestPolicy.requiredScope(request, key.getMerchantId());
+            if (requiredScope.isEmpty()
+                    || authorities.stream().noneMatch(a -> requiredScope.get().equals(a.getAuthority()))) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                response.setContentType("application/json");
+                response.getWriter().write(
+                        "{\"errorCode\":\"API_KEY_SCOPE_DENIED\",\"message\":\"API key is not authorized for this merchant route\",\"httpStatus\":403}");
+                return;
+            }
 
+            // Scoped merchant controllers currently use ROLE_ADMIN method guards.
+            // This authority is added only after the route, tenant, and scope
+            // checks above; unsupported routes are rejected by the filter.
+            authorities = new java.util.ArrayList<>(authorities);
+            authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
             ApiKeyAuthenticationToken auth = new ApiKeyAuthenticationToken(key, authorities);
             auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             SecurityContextHolder.getContext().setAuthentication(auth);

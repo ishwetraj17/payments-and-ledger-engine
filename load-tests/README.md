@@ -30,7 +30,7 @@ load-tests/
 
 ```bash
 # Start the app in a test environment first
-./mvnw spring-boot:run -Dspring-boot.run.profiles=test
+mvn spring-boot:run -Dspring-boot.run.profiles=test
 
 # Run payment intent burst
 k6 run --env BASE_URL=http://localhost:8080 \

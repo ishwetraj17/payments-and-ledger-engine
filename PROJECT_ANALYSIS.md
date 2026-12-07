@@ -2,7 +2,7 @@
 
 > **Document type:** Internal Engineering Architecture Review
 > **Last updated:** 2026-03-13
-> **Workspace:** membership-program (Spring Boot 3.4.3 · Java 17 · PostgreSQL)
+> **Workspace:** payments-and-ledger-engine (Spring Boot 3.4.3 · Java 17 · PostgreSQL)
 > **Author note:** Based entirely on direct static analysis of the repository — source code,
 > migrations, configuration, and tests. No runtime trace or live traffic analysis was performed.
 > Sections are flagged explicitly where a feature is absent, partial, or scaffolded only.
@@ -11,7 +11,7 @@
 
 ## 1. Executive Summary
 
-FirstClub Membership Program is a **modular-monolith fintech backend** implementing the
+Payments and Ledger Engine is a **modular-monolith fintech backend** implementing the
 subscription-billing-payments stack for a multi-merchant SaaS platform. The system sits above
 the MVP tier in architectural maturity: it contains double-entry ledger accounting, transactional
 outbox, idempotency controls, distributed locking with fencing tokens, policy-driven dunning,
@@ -59,7 +59,7 @@ deployments without the hardening described in this document.
 ### 2.1 Top-Level Structure
 
 ```
-membership-program/
+payments-and-ledger-engine/
 ├── .github/workflows/build.yml      # GitHub Actions CI: build + test on push/PR to main/develop
 ├── docs/                            # 83 documentation files (architecture, operations, testing)
 ├── load-tests/k6/                   # 5 k6.io load test scripts
@@ -94,7 +94,7 @@ membership-program/
   - `spring-boot-starter-{web,data-jpa,security,cache,data-redis,actuator,validation}`
   - `postgresql` (runtime), `h2` (dev/test)
   - `flyway-core` — Flyway migrations
-  - `lombok:1.18.30`, `mapstruct:1.5.5.Final`
+  - `lombok:1.18.42`, `mapstruct:1.5.5.Final`
   - `jjwt-api/impl/jackson:0.12.5`
   - `caffeine` — in-process cache for plans, tiers, analytics
   - `micrometer-registry-prometheus`
@@ -103,7 +103,7 @@ membership-program/
 
 ### 2.3 Module Organization
 
-All code lives under a single Maven module (`com.firstclub:membership-program:1.0.0`).
+All code lives under a single Maven module (`com.firstclub:payments-and-ledger-engine:1.0.0`) and a single Spring Boot entry point (`com.firstclub.PaymentsAndLedgerApplication`).
 There are no Maven sub-modules; the 21 domain packages are logical (package-level)
 boundaries, not deployment units.
 

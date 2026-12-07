@@ -30,7 +30,7 @@ public class SwaggerConfig {
     public OpenAPI customOpenAPI() {
         return new OpenAPI()
             .info(new Info()
-                .title("FirstClub Membership Program API")
+                .title("Payments and Ledger Engine API")
                 .version("1.0.0")
                 .description("""
                     Comprehensive membership management system for FirstClub.
@@ -62,7 +62,7 @@ public class SwaggerConfig {
                 .contact(new Contact()
                     .name("Shwet Raj")
                     .email("ishwetraj2@gmail.com")
-                    .url("https://github.com/ishwetraj17/membership-program"))
+                    .url("https://github.com/ishwetraj17/payments-and-ledger-engine"))
                 .license(new License()
                     .name("MIT License")
                     .url("https://opensource.org/licenses/MIT")))

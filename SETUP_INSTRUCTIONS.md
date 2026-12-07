@@ -1,4 +1,4 @@
-🚀 FirstClub Membership Program - Quick Setup
+🚀 Payments and Ledger Engine - Quick Setup
 
 For Recruiters: How to Run This Application Locally
 Developer: Shwet Raj
@@ -22,14 +22,14 @@ Expected: Should show Maven 3.6 or higher
 Step 1: Extract & Navigate
 bash# Extract the zip file you received
 # Navigate to the project folder
-cd membership-program
+cd payments-and-ledger-engine
 Step 2: One Command to Rule Them All
 bash# This single command will build and run everything
 mvn clean install && mvn spring-boot:run
 Step 3: Wait for Success Message
 You'll see this when it's ready:
 ======================================================================
-🚀 FirstClub Membership Program Started Successfully!
+🚀 Payments and Ledger Engine Started Successfully!
 👨‍💻 Developed by: Shwet Raj
 ======================================================================
 📊 Swagger UI: http://localhost:8080/swagger-ui.html

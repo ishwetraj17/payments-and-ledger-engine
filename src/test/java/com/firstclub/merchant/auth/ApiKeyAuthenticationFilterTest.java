@@ -19,6 +19,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,6 +36,7 @@ import static org.mockito.Mockito.*;
 class ApiKeyAuthenticationFilterTest {
 
     @Mock private ApiKeyAuthenticator    apiKeyAuthenticator;
+    @Mock private MerchantApiKeyRequestPolicy requestPolicy;
     @Mock private ObjectMapper           objectMapper;
     @Mock private HttpServletRequest     request;
     @Mock private HttpServletResponse    response;
@@ -42,12 +45,14 @@ class ApiKeyAuthenticationFilterTest {
     @InjectMocks
     private ApiKeyAuthenticationFilter filter;
 
+    private StringWriter responseBody;
     private static final String RAW_KEY     = "fc_lv_aabbccdd11223344_aabbccddaabbccddaabbccddaabbccddaabbccdd";
     private static final String SCOPES_JSON = "[\"payments:read\",\"payments:write\"]";
 
     @BeforeEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
+        responseBody = new StringWriter();
     }
 
     @AfterEach
@@ -144,6 +149,7 @@ class ApiKeyAuthenticationFilterTest {
         void validKey_setsAuthentication() throws Exception {
             when(request.getHeader("Authorization")).thenReturn("ApiKey " + RAW_KEY);
             when(apiKeyAuthenticator.authenticate(RAW_KEY)).thenReturn(Optional.of(activeKey()));
+            when(requestPolicy.requiredScope(request, 42L)).thenReturn(Optional.of("payments:write"));
             when(objectMapper.readValue(eq(SCOPES_JSON), any(com.fasterxml.jackson.core.type.TypeReference.class)))
                     .thenReturn(java.util.List.of("payments:read", "payments:write"));
 
@@ -156,7 +162,7 @@ class ApiKeyAuthenticationFilterTest {
             assertThat(((MerchantApiKey) auth.getPrincipal()).getMerchantId()).isEqualTo(42L);
             assertThat(auth.getAuthorities())
                     .extracting("authority")
-                    .containsExactlyInAnyOrder("payments:read", "payments:write");
+                    .containsExactlyInAnyOrder("payments:read", "payments:write", "ROLE_ADMIN");
             verify(filterChain).doFilter(request, response);
         }
 
@@ -177,16 +183,16 @@ class ApiKeyAuthenticationFilterTest {
         void corruptScopes_emptyAuthorities() throws Exception {
             when(request.getHeader("Authorization")).thenReturn("ApiKey " + RAW_KEY);
             when(apiKeyAuthenticator.authenticate(RAW_KEY)).thenReturn(Optional.of(activeKey()));
+            when(requestPolicy.requiredScope(request, 42L)).thenReturn(Optional.of("payments:write"));
             when(objectMapper.readValue(eq(SCOPES_JSON), any(com.fasterxml.jackson.core.type.TypeReference.class)))
                     .thenThrow(new com.fasterxml.jackson.core.JsonParseException(null, "bad json"));
+            when(response.getWriter()).thenReturn(new PrintWriter(responseBody));
 
             filter.doFilterInternal(request, response, filterChain);
 
-            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-            assertThat(auth).isInstanceOf(ApiKeyAuthenticationToken.class);
-            assertThat(auth.isAuthenticated()).isTrue();
-            assertThat(auth.getAuthorities()).isEmpty();
-            verify(filterChain).doFilter(request, response);
+            assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+            verify(response).setStatus(HttpServletResponse.SC_FORBIDDEN);
+            verify(filterChain, never()).doFilter(request, response);
         }
 
         @Test

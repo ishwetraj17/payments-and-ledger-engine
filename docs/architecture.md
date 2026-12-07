@@ -1,4 +1,4 @@
-# FirstClub Membership Program — Architecture Overview
+# Payments and Ledger Engine — Architecture Overview
 
 > **Version:** 1.0.0 | **Author:** Shwet Raj | **Updated:** March 2026
 

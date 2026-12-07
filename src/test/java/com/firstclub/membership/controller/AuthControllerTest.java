@@ -10,6 +10,7 @@ import com.firstclub.membership.service.UserService;
 import com.firstclub.platform.ratelimit.RateLimitDecision;
 import com.firstclub.platform.ratelimit.RateLimitPolicy;
 import com.firstclub.platform.ratelimit.RateLimitService;
+import com.firstclub.platform.metrics.FinancialIntegrityMetrics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -17,6 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityFilterAutoConfiguration;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -25,6 +28,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.time.Instant;
 import java.util.List;
@@ -37,7 +41,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(
     controllers = AuthController.class,
-    excludeAutoConfiguration = {SecurityAutoConfiguration.class, SecurityFilterAutoConfiguration.class}
+    excludeAutoConfiguration = {SecurityAutoConfiguration.class, SecurityFilterAutoConfiguration.class},
+    excludeFilters = @ComponentScan.Filter(
+        type = FilterType.ASSIGNABLE_TYPE,
+        classes = OncePerRequestFilter.class
+    )
 )
 @DisplayName("AuthController — MockMvc Tests")
 class AuthControllerTest {
@@ -54,6 +62,7 @@ class AuthControllerTest {
     @MockitoBean private UserDetailsService userDetailsService;
     @MockitoBean private TokenBlacklistService tokenBlacklistService;
     @MockitoBean private RateLimitService rateLimitService;
+    @MockitoBean private FinancialIntegrityMetrics financialIntegrityMetrics;
     // Stub required by IdempotencyFilterConfig which is loaded in all @WebMvcTest contexts.
     @MockitoBean private com.firstclub.platform.idempotency.IdempotencyService idempotencyService;
 
@@ -161,5 +170,5 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.email").value("new@test.com"));
         }
     }
-}
 
+}

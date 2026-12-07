@@ -165,7 +165,7 @@ public class AuthController {
     public ResponseEntity<JwtResponseDTO> refresh(@Valid @RequestBody TokenRefreshRequestDTO request) {
         String refreshToken = request.getRefreshToken();
 
-        if (!jwtTokenProvider.validateToken(refreshToken) || !jwtTokenProvider.isRefreshToken(refreshToken)) {
+        if (!jwtTokenProvider.validateRefreshToken(refreshToken)) {
             throw new MembershipException("Invalid or expired refresh token", "INVALID_REFRESH_TOKEN", HttpStatus.UNAUTHORIZED);
         }
 
@@ -181,6 +181,8 @@ public class AuthController {
         );
 
         String newAccessToken = jwtTokenProvider.generateToken(authentication);
+        String newRefreshToken = jwtTokenProvider.generateRefreshToken(authentication);
+        tokenBlacklistService.blacklist(refreshToken);
         log.info("Access token refreshed for: {}", username);
 
         Set<String> roles = userDetails.getAuthorities().stream()
@@ -189,6 +191,7 @@ public class AuthController {
 
         return ResponseEntity.ok(JwtResponseDTO.builder()
             .token(newAccessToken)
+            .refreshToken(newRefreshToken)
             .type("Bearer")
             .email(username)
             .roles(roles)

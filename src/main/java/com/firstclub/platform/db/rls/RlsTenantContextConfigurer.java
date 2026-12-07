@@ -78,7 +78,7 @@ public class RlsTenantContextConfigurer {
      * @throws IllegalArgumentException if {@code merchantId} is null or negative
      */
     public void applyMerchantContext(Long merchantId) {
-        if (merchantId == null || merchantId < 0) {
+        if (merchantId == null || merchantId <= 0) {
             throw new IllegalArgumentException(
                     "merchantId must be a non-null positive Long, got: " + merchantId);
         }

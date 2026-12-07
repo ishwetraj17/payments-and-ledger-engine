@@ -2,9 +2,9 @@ name: Build & Test
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [ main, master, develop ]
   pull_request:
-    branches: [ main, develop ]
+    branches: [ main, master, develop ]
 
 jobs:
   build:
@@ -25,7 +25,7 @@ jobs:
       - name: Build and run tests
         run: mvn clean verify -B
         env:
-          JWT_SECRET: ci-only-test-secret-not-used-in-prod
+          JWT_SECRET: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
 
       - name: Upload test reports
         if: failure()

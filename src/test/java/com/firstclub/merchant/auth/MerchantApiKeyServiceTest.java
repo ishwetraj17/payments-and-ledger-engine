@@ -144,6 +144,20 @@ class MerchantApiKeyServiceTest {
         }
 
         @Test
+        @DisplayName("rejects unknown API scopes before creating a key")
+        void createApiKey_unknownScope_rejected() {
+            MerchantApiKeyCreateRequestDTO request = MerchantApiKeyCreateRequestDTO.builder()
+                    .mode(MerchantApiKeyMode.LIVE)
+                    .scopes(List.of("payments:write", "admin:*"))
+                    .build();
+
+            assertThatThrownBy(() -> service.createApiKey(MERCHANT_ID, request))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("supported API scopes");
+            verifyNoInteractions(repository, merchantAccountRepository);
+        }
+
+        @Test
         @DisplayName("two created keys have different raw keys and hashes")
         void createApiKey_uniqueKeysEachTime() {
             when(merchantAccountRepository.findById(MERCHANT_ID)).thenReturn(Optional.of(merchant));

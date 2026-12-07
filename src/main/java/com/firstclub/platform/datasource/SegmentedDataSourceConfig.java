@@ -154,7 +154,8 @@ public class SegmentedDataSourceConfig {
         // Per-pool statement and lock timeouts enforced at the PostgreSQL session level.
         // This caps runaway queries before they consume pool connections and cause cascading
         // starvation. Applied via connectionInitSql so every acquired connection inherits it.
-        if (cfg.getStatementTimeoutMs() > 0 || cfg.getLockTimeoutMs() > 0) {
+        if ("org.postgresql.Driver".equals(driverClassName)
+                && (cfg.getStatementTimeoutMs() > 0 || cfg.getLockTimeoutMs() > 0)) {
             StringBuilder initSql = new StringBuilder();
             if (cfg.getStatementTimeoutMs() > 0) {
                 initSql.append("SET statement_timeout = ").append(cfg.getStatementTimeoutMs()).append("; ");

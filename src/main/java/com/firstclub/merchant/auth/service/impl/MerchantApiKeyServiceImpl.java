@@ -26,6 +26,7 @@ import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -54,6 +55,7 @@ public class MerchantApiKeyServiceImpl implements MerchantApiKeyService {
     @Transactional
     public MerchantApiKeyCreateResponseDTO createApiKey(Long merchantId,
                                                         MerchantApiKeyCreateRequestDTO request) {
+        validateScopes(request.getScopes());
         merchantAccountRepository.findById(merchantId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Merchant not found: " + merchantId));
@@ -115,8 +117,16 @@ public class MerchantApiKeyServiceImpl implements MerchantApiKeyService {
         if (key.getStatus() != MerchantApiKeyStatus.ACTIVE) {
             return Optional.empty();
         }
-        // Constant-time-equivalent check: compare hashes, not raw values
-        if (!hashKey(rawKey).equals(key.getKeyHash())) {
+        byte[] storedHash;
+        try {
+            storedHash = HexFormat.of().parseHex(key.getKeyHash());
+        } catch (IllegalArgumentException e) {
+            log.warn("Stored API key hash is malformed for key id={}", key.getId());
+            return Optional.empty();
+        }
+        if (!MessageDigest.isEqual(
+                HexFormat.of().parseHex(hashKey(rawKey)),
+                storedHash)) {
             return Optional.empty();
         }
         return Optional.of(key);
@@ -162,6 +172,17 @@ public class MerchantApiKeyServiceImpl implements MerchantApiKeyService {
             return objectMapper.writeValueAsString(scopes);
         } catch (Exception e) {
             throw new IllegalArgumentException("Failed to serialize scopes", e);
+        }
+    }
+
+    private void validateScopes(List<String> scopes) {
+        Set<String> allowedScopes = Set.copyOf(com.firstclub.merchant.auth.ApiScope.ALL);
+        if (scopes == null || scopes.isEmpty()
+                || scopes.stream().anyMatch(scope -> scope == null || !allowedScopes.contains(scope))
+                || scopes.stream().distinct().count() != scopes.size()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Scopes must be a non-empty, duplicate-free subset of the supported API scopes");
         }
     }
 

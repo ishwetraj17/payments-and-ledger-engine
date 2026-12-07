@@ -8,7 +8,7 @@ Thanks for your interest in contributing.
 - Submit pull requests for bug fixes or enhancements
 
 ## Before Submitting a PR
-- Make sure all existing tests pass: `./mvnw test`
+- Make sure all existing tests pass: `mvn test` (Docker is required for Testcontainers-backed tests)
 - Add tests for any new behaviour
 - Follow the existing code style and package structure
 - Reference the relevant architecture doc in your PR description
@@ -16,13 +16,13 @@ Thanks for your interest in contributing.
 ## Running Tests
 ```bash
 # Unit tests
-./mvnw test
+mvn test
 
 # Integration tests (requires Docker)
-./mvnw test -Dtest="*IT"
+mvn test -Dtest="*IT"
 
 # Concurrency tests
-./mvnw test -Dtest="*ConcurrencyIT"
+mvn test -Dtest="*ConcurrencyIT"
 ```
 
 ## Questions

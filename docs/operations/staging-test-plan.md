@@ -171,7 +171,7 @@
 | Missing `JWT_SECRET` | Start app with `SPRING_PROFILES_ACTIVE=prod` and `JWT_SECRET` unset | None | App refuses to start | Log `[STARTUP] SECURITY: app.jwt.secret is the insecure dev-only default`; JVM exits | App starts and serves traffic | **Release blocker** |
 | Missing `PII_ENC_KEY` | Start app with `SPRING_PROFILES_ACTIVE=prod` and `PII_ENC_KEY` env var not set | None | App refuses to start | Log `[STARTUP] SECURITY: PII_ENC_KEY environment variable is not set`; JVM exits | App starts and serves traffic | **Release blocker** |
 | Gateway emulator enabled | Start app with `SPRING_PROFILES_ACTIVE=prod` and `app.gateway-emulator.enabled=true` | None | App refuses to start | Log `[STARTUP] SECURITY: app.gateway-emulator.enabled=true in a non-dev/non-test profile` | App starts with emulator active | **Release blocker** |
-| Clean staging boot | Start app with all required env vars set (see `.env.example`) | PostgreSQL available; Flyway migrations applied | App starts successfully | Log `[STARTUP] app=FirstClub Membership Program version=1.0.0 profile=prod`; `/actuator/health` returns `{"status":"UP"}` within 60 s | App fails to start; health remains DOWN | **Release blocker** |
+| Clean staging boot | Start app with all required env vars set (see `.env.example`) | PostgreSQL available; Flyway migrations applied | App starts successfully | Log `[STARTUP] app=Payments and Ledger Engine version=1.0.0 profile=prod`; `/actuator/health` returns `{"status":"UP"}` within 60 s | App fails to start; health remains DOWN | **Release blocker** |
 
 ---
 

@@ -13,7 +13,7 @@ public interface LedgerBalanceSnapshotRepository extends JpaRepository<LedgerBal
     /**
      * Returns the most recent snapshot for an account (highest snapshotEntryId).
      */
-    @Query("SELECT s FROM LedgerBalanceSnapshot s WHERE s.accountId = :accountId ORDER BY s.snapshotEntryId DESC")
+    @Query("SELECT s FROM LedgerCompactionSnapshot s WHERE s.accountId = :accountId ORDER BY s.snapshotEntryId DESC")
     Optional<LedgerBalanceSnapshot> findLatestByAccountId(@Param("accountId") Long accountId);
 
     /**

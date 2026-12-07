@@ -21,36 +21,36 @@ Both methods identify the caller and attach a role. A request must carry exactly
 
 ### Token Format
 
-Tokens are signed JWT (HS256 or RS256). The claims structure:
+Tokens are signed JWTs using HS256. The claims structure:
 
 ```json
 {
   "sub": "user_uuid",
-  "merchantId": "mer_abc123",
-  "roles": ["MERCHANT"],
-  "scope": ["payments:write", "subscriptions:read"],
+  "roles": "ROLE_MERCHANT",
+  "iss": "payments-and-ledger-engine",
+  "aud": "payments-and-ledger-api",
+  "type": "access",
   "iat": 1705310000,
-  "exp": 1705396400,
-  "jti": "jwt_unique_id"
+  "exp": 1705310900
 }
 ```
 
 | Claim | Description |
 |---|---|
 | `sub` | User UUID (customer or merchant user) |
-| `merchantId` | Merchant UUID this token operates on behalf of |
-| `roles` | Role list (see Roles section below) |
-| `scope` | Fine-grained permission list |
+| `roles` | Comma-separated authorities |
+| `iss` | Configured issuer |
+| `aud` | Configured audience |
+| `type` | `access` or `refresh`; endpoints accept only the expected type |
 | `iat` | Issued-at (Unix seconds) |
-| `exp` | Expiry (Unix seconds); default 24 hours |
-| `jti` | Unique JWT ID; used for revocation (future) |
+| `exp` | Expiry (Unix seconds); access tokens default to 15 minutes |
 
 ### Token Lifecycle
 
 1. Obtain token via: `POST /api/v1/auth/login` — returns `{accessToken, refreshToken}`
 2. Use `accessToken` on every request
-3. Refresh before expiry via: `POST /api/v1/auth/refresh` — returns new `accessToken`
-4. On logout: `POST /api/v1/auth/logout` — invalidates refresh token
+3. Refresh before expiry via: `POST /api/v1/auth/refresh` — returns a new access/refresh pair and revokes the submitted refresh token
+4. On logout: `POST /api/v1/auth/logout` — revokes the current access token
 
 ### Error Responses
 

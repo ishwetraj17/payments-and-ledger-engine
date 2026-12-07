@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
  * <p>Spring's {@code @Async} annotation causes this handler to run on a thread
  * from the async executor, decoupling projection updates from the originating
  * write transaction. The {@code @EnableAsync} annotation on
- * {@code MembershipApplication} activates this behaviour.
+ * {@code PaymentsAndLedgerApplication} activates this behaviour.
  *
  * <p>Failures here are logged but do not roll back the originating transaction.
  * Projections can always be fully rebuilt via

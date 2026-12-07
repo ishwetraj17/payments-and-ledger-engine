@@ -27,7 +27,7 @@ import org.springframework.data.domain.Pageable;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Comprehensive integration tests for the FirstClub Membership Program
+ * Comprehensive integration tests for the Payments and Ledger Engine
  * 
  * This test suite demonstrates:
  * - Spring Boot integration testing
@@ -38,8 +38,8 @@ import static org.assertj.core.api.Assertions.*;
  * 
  * @author Shwet Raj
  */
-@DisplayName("FirstClub Membership Program - Integration Tests")
-class MembershipApplicationTests extends PostgresIntegrationTestBase {
+@DisplayName("Payments and Ledger Engine - Integration Tests")
+class PaymentsAndLedgerApplicationTests extends PostgresIntegrationTestBase {
 
     /** Pre-seeded admin account credentials — kept as constants so a single change
      *  propagates everywhere in this test class. */

@@ -7,12 +7,15 @@ import com.firstclub.membership.entity.Subscription;
 import com.firstclub.membership.security.JwtTokenProvider;
 import com.firstclub.membership.service.MembershipService;
 import com.firstclub.membership.service.TokenBlacklistService;
+import com.firstclub.platform.metrics.FinancialIntegrityMetrics;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityFilterAutoConfiguration;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.data.domain.Page;
@@ -20,6 +23,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.util.List;
 
@@ -30,7 +34,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(
     controllers = SubscriptionController.class,
-    excludeAutoConfiguration = {SecurityAutoConfiguration.class, SecurityFilterAutoConfiguration.class}
+    excludeAutoConfiguration = {SecurityAutoConfiguration.class, SecurityFilterAutoConfiguration.class},
+    excludeFilters = @ComponentScan.Filter(
+        type = FilterType.ASSIGNABLE_TYPE,
+        classes = OncePerRequestFilter.class
+    )
 )
 @DisplayName("SubscriptionController — MockMvc Tests")
 class SubscriptionControllerTest {
@@ -45,6 +53,7 @@ class SubscriptionControllerTest {
     @MockitoBean private JwtTokenProvider jwtTokenProvider;
     @MockitoBean private TokenBlacklistService tokenBlacklistService;
     @MockitoBean private UserDetailsService userDetailsService;
+    @MockitoBean private FinancialIntegrityMetrics financialIntegrityMetrics;
     // Stub required by IdempotencyFilterConfig which is loaded in all @WebMvcTest contexts.
     @MockitoBean private com.firstclub.platform.idempotency.IdempotencyService idempotencyService;
     // Required by RateLimitInterceptor which is loaded in all @WebMvcTest contexts.

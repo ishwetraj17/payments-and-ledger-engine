@@ -16,7 +16,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
  *
  * <p>Annotated with {@code @TestComponent} so that it is excluded from
  * component scanning during {@code @SpringBootTest} integration tests
- * (which load the real {@code MembershipApplication} configuration).
+ * (which load the real {@code PaymentsAndLedgerApplication} configuration).
  *
  * scanBasePackages, @EntityScan, and @EnableJpaRepositories are all
  * intentionally limited to only the audit and platform.version packages

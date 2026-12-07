@@ -1,21 +1,20 @@
 # Payments & Ledger Engine
 
-A production-grade fintech billing and payments engine, built to demonstrate how financial correctness is actually engineered at scale. Covers the full financial lifecycle from subscription enrollment through invoice generation, payment orchestration, double-entry ledger posting, revenue recognition, and reconciliation.
+A fintech billing and payments **showcase project** for learning and demonstrating financial correctness, concurrency control, and operational design. It models the lifecycle from subscription enrollment through invoice generation, simulated payment orchestration, double-entry ledger posting, revenue recognition, and reconciliation. It is not a certified payment processor or a production-ready service.
 
 The system manages the full financial lifecycle from a customer enrolling in a plan through invoice
 generation, payment orchestration, ledger posting, revenue recognition, and
 reconciliation with an explicit focus on financial correctness, concurrency
 safety, and operational explainability.
 
-Built by **Shwet Raj** as a long-running engineering depth project — 24 iterative phases, 69 Flyway migrations, 80+ architecture documents, 2000+ tests.
+Built by **Shwet Raj** as a long-running engineering project — 100 Flyway migrations and extensive architecture and operations documentation.
 
 ---
 
 ![Java](https://img.shields.io/badge/Java-17%2B-orange?style=flat-square)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.3-brightgreen?style=flat-square)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-blue?style=flat-square)
-![Flyway](https://img.shields.io/badge/Flyway-69%20migrations-red?style=flat-square)
-![Tests](https://img.shields.io/badge/Tests-2071%20passing-success?style=flat-square)
+![Flyway](https://img.shields.io/badge/Flyway-99%20migrations-red?style=flat-square)
 ![Redis](https://img.shields.io/badge/Redis-opt--in%20layer-DC382D?style=flat-square)
 
 ---
@@ -24,7 +23,11 @@ Built by **Shwet Raj** as a long-running engineering depth project — 24 iterat
 
 This is not a subscription CRUD app. The domain surface covers:
 
-- **Multi-tenant architecture** — every entity is scoped to a `merchant_id`; customers, plans, payments, ledger, and webhooks are fully tenant-isolated
+The repository is one Maven module and one Spring Boot modular monolith; its entry point is
+`com.firstclub.PaymentsAndLedgerApplication`. Maven compiles the complete `src/main/java`
+source tree, not just the membership package.
+
+- **Multi-tenant architecture** — merchant-scoped resources, API-key scopes, and PostgreSQL RLS on selected high-sensitivity tables
 - **Double-entry ledger** — immutable journal with a typed Chart of Accounts; balance invariant enforced at the service layer before any write
 - **3-layer idempotency** — PostgreSQL composite key (Layer 1) + Redis response cache (Layer 2) + Redis NX in-flight lock (Layer 3); degrades gracefully when Redis is unavailable
 - **Transactional outbox with leasing** — domain events are written in the same DB transaction as the business change; a lease + heartbeat model prevents ghost processing on node failure
@@ -33,7 +36,7 @@ This is not a subscription CRUD app. The domain surface covers:
 - **Dunning engine** — configurable retry policy, failure classification, and escalation logic
 - **Risk scoring** — rule-based evaluator with score decay, review queues, and case management
 - **Concurrency model documented per domain** — each bounded context specifies its locking strategy (optimistic, pessimistic, unique constraint, Redis NX) with explicit accepted races and failure modes
-- **69 Flyway migrations** — schema evolution is fully versioned, traceable, and documented
+- **100 Flyway migrations** — schema evolution is versioned and documented
 - **80+ architecture and operations documents** — every significant design decision is written down
 
 ---
@@ -84,7 +87,7 @@ outbox bridges async boundaries without introducing a broker dependency.
 
 | Module | Responsibility |
 |---|---|
-| `merchant` | Tenant root. Every resource is scoped to `merchant_id`. API key auth, merchant status state machine. |
+| `merchant` | Tenant root. Merchant-scoped APIs, scoped API keys, merchant status state machine. |
 | `customer` | Customer identity, PII encryption (AES-256-GCM), customer notes. |
 | `catalog` | Products, prices, pricing models, versioned price history. |
 | `subscription` | Subscription lifecycle, billing cycles, state machine (`@Version` optimistic locking), schedule management. |
@@ -216,6 +219,25 @@ Layers 2 and 3 degrade gracefully to Layer 1 when Redis is unavailable.
 based distributed locks (V52 migration) for cross-node scheduler coordination
 when running multiple JVM instances.
 
+## Authentication and Tenant Boundaries
+
+Access JWTs are short-lived (15 minutes by default), signed with a Base64-encoded
+key of at least 256 bits, and validated for issuer, audience, and token type.
+Refresh tokens are accepted only by the refresh endpoint. Configure
+`JWT_SECRET`, `JWT_EXPIRATION_MS`, and `app.jwt.issuer`/`app.jwt.audience` for
+the environment; never reuse the development fallback outside local work.
+
+Merchant API keys are restricted to supported `/api/v2/merchants/{id}/...`
+routes. The request must match the key's merchant ID and the key must carry the
+resource/action scope; unsupported routes and operations are rejected.
+
+For PostgreSQL requests under merchant-scoped V2 routes, the transaction
+boundary applies `app.current_merchant_id` with `SET LOCAL` so enabled RLS
+policies see only the selected tenant. H2 does not enforce PostgreSQL RLS.
+Background workers that access RLS-protected tables need an explicit
+cross-tenant execution strategy; the showcase compose database uses its
+development superuser role and is not a production role configuration.
+
 ---
 
 ## Ledger, Reconciliation, and Revenue Recognition
@@ -295,15 +317,21 @@ rewriting the domain logic.
 
 ### PostgreSQL setup — recommended for serious evaluation
 
+Set `PII_ENC_KEY` before starting the application; generate a local key with
+`openssl rand -base64 32` and keep it stable between runs (see `.env.example`).
+For an in-memory `dev` run, you can export a temporary key in the same terminal:
+
 ```bash
+export PII_ENC_KEY="$(openssl rand -base64 32)"
+
 # 1. Start PostgreSQL + pgAdmin
-docker-compose up -d
+docker compose up -d
 
 # 2. Run the app with the local profile
-./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+mvn spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
-Flyway runs all 69 migrations automatically on first startup.
+Flyway runs the schema migrations automatically on first startup. The simulator is for development and demonstrations only.
 
 | URL | Purpose |
 |---|---|
@@ -314,12 +342,16 @@ Flyway runs all 69 migrations automatically on first startup.
 
 ### H2 in-memory profile — quick smoke test only
 
+Set `PII_ENC_KEY` as above; the JPA encryption converter requires it in every
+profile, including the in-memory development profile. A new random key is fine
+for H2 because its database is ephemeral; keep the same key for PostgreSQL data.
+
 ```bash
-./mvnw spring-boot:run
+mvn spring-boot:run
 # Default profile (dev) — uses H2 in-memory. Fast to start, not for schema evaluation.
 ```
 
-> The `dev` profile uses H2 for zero-friction startup. For any meaningful review
+> The `dev` profile uses H2 for a lightweight smoke test. For any meaningful review
 > of the financial schema, migrations, constraints, or locking behaviour, use the
 > PostgreSQL path above.
 
@@ -337,25 +369,22 @@ docker run -p 6379:6379 redis:7-alpine
 ## Running Tests
 
 ```bash
-# Full unit test suite — no Docker required
-./mvnw test
+# Full suite — PostgreSQL/Redis Testcontainers tests are skipped if Docker is unavailable
+mvn test
 
-# Integration tests — require Docker (Testcontainers PostgreSQL)
-./mvnw test -Dtest="*IT"
+# Integration tests — start Docker first to execute Testcontainers-backed tests
+mvn test -Dtest="*IT"
 
 # Specific concurrency test
-./mvnw test -Dtest="RefundConcurrencyIT"
-
-# Mutation testing (PITest — 85% mutation coverage threshold)
-./mvnw org.pitest:pitest-maven:mutationCoverage
+mvn test -Dtest="RefundConcurrencyIT"
 ```
 
 **Test organisation:**
 
 | Type | Count | What they cover |
 |---|---|---|
-| Unit tests | ~2000 | Service and domain logic, Mockito-based, no Spring context |
-| Integration tests | ~70 | Full Spring context + Testcontainers PostgreSQL |
+| Unit tests | Growing suite | Service and domain logic, many Mockito-based |
+| Integration tests | Growing suite | Full Spring context + Testcontainers PostgreSQL; skipped automatically when Docker is unavailable |
 | Concurrency tests | Several | `CountDownLatch` + `ExecutorService` proving locking invariants hold under load |
 | Chaos tests | Several | Lease expiry, stale recovery, gateway unknown-outcome scenarios |
 
@@ -376,7 +405,7 @@ If you are a senior engineer or interviewer and want a fast signal read:
 | 7 | [`docs/architecture/08-scaling-path.md`](docs/architecture/08-scaling-path.md) | Honest bottleneck analysis and incremental evolution steps |
 | 8 | [`docs/operations/01-reconciliation-playbook.md`](docs/operations/01-reconciliation-playbook.md) | Operational reality of running a financial system |
 | 9 | [`src/test/java/com/firstclub/concurrency/`](src/test/java/com/firstclub/concurrency/) | Executable proof of locking invariants under load |
-| 10 | [`src/main/resources/db/migration/`](src/main/resources/db/migration/) | 69 versioned migrations tracing the full system evolution |
+| 10 | [`src/main/resources/db/migration/`](src/main/resources/db/migration/) | 100 versioned migrations tracing the system evolution |
 
 > **The two most impressive files in this repo are rows 1 and 2.** 
 > If you only have 2 minutes, read those.
@@ -434,7 +463,7 @@ src/main/java/com/firstclub/
 └── audit/              Financial audit trail, @FinancialOperation aspect
 
 src/main/resources/db/migration/
-└── V1 → V69           Full Flyway migration history (69 versions)
+└── V1 → V69           Full Flyway migration history
 
 docs/
 └── architecture/ accounting/ api/ operations/ performance/ testing/ *.md
@@ -490,11 +519,12 @@ design, concurrency, operational maturity, and technical documentation.
 - Redis infrastructure (complete; enabled as opt-in via `app.redis.enabled=true`)
 - Reconciliation, dunning, risk, and dispute engines
 - Observability, SLOs, ops tooling, and financial audit trail
-- Integration and concurrency test suites (2071 passing)
-- Mutation testing configuration (PITest, 85% mutation threshold)
+- Integration and concurrency test suites (run in Docker-enabled CI; not yet independently verified in this environment)
+- PITest configuration (module/test alignment remains part of the staged extraction)
 - 80+ architecture and operations documentation files
 
 **Honest gaps:**
+- No production deployment or real gateway integration; the gateway emulator is for demos only
 - No message broker — the outbox poller handles async delivery in-process; a Kafka migration path is documented but not implemented
 - No horizontal scale tested — distributed lock infrastructure is in place (V52) but not exercised under multi-node load
 - Redis fast-paths are infrastructure-ready but disabled by default; not run in any persistent test environment

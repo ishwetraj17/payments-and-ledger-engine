@@ -4,6 +4,7 @@ import com.firstclub.dunning.port.PaymentGatewayPort;
 import com.firstclub.dunning.port.PaymentGatewayPort.ChargeOutcome;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -43,6 +44,7 @@ public class DunningGatewayCircuitBreaker {
     private final CircuitBreaker                   legacyCircuitBreaker;
 
     /** Production constructor — uses per-gateway registry. */
+    @Autowired
     public DunningGatewayCircuitBreaker(PaymentGatewayPort paymentGatewayPort,
                                          PerGatewayCircuitBreakerRegistry perGatewayRegistry) {
         this.paymentGatewayPort   = paymentGatewayPort;

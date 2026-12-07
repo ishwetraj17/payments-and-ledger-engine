@@ -3,7 +3,6 @@ package com.firstclub.membership.config;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
-import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
 /**
  * JPA configuration active only in the {@code dev} profile.
@@ -22,7 +21,6 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
  */
 @Configuration
 @Profile("dev")
-@EnableJpaRepositories(basePackages = "com.firstclub")
 @EnableJpaAuditing
 public class DatabaseConfig {
 }

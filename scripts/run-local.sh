@@ -9,6 +9,6 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}/.."
 
-echo "Starting FirstClub Membership Program (profile=local)..."
+echo "Starting Payments and Ledger Engine (profile=local)..."
 echo ""
 mvn spring-boot:run -Dspring-boot.run.profiles=local

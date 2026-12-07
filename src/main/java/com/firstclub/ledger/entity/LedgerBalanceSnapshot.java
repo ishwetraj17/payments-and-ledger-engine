@@ -23,8 +23,8 @@ import java.time.LocalDateTime;
  * {@code entry_id > snapshotEntryId} and add the snapshot totals, avoiding a
  * full table scan from the beginning of time.
  */
-@Entity
-@Table(name = "ledger_balance_snapshots")
+@Entity(name = "LedgerCompactionSnapshot")
+@Table(name = "ledger_balance_compaction_snapshots")
 @Getter
 @Setter
 @Builder

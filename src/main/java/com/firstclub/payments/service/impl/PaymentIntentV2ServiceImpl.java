@@ -31,6 +31,7 @@ import com.firstclub.payments.repository.PaymentMethodRepository;
 import com.firstclub.payments.service.PaymentAttemptService;
 import com.firstclub.payments.service.PaymentIntentV2Service;
 import com.firstclub.platform.observability.PaymentObservations;
+import com.firstclub.platform.db.rls.RlsTenantContextConfigurer;
 import com.firstclub.risk.entity.RiskAction;
 import com.firstclub.risk.entity.RiskEvent;
 import com.firstclub.risk.service.ClientIpExtractor;
@@ -73,6 +74,10 @@ public class PaymentIntentV2ServiceImpl implements PaymentIntentV2Service {
     private final PaymentOutcomeReconciler paymentOutcomeReconciler;
     private final PlatformTransactionManager transactionManager;
     private final ClientIpExtractor clientIpExtractor;
+
+    @Nullable
+    @Autowired(required = false)
+    private RlsTenantContextConfigurer rlsTenantContextConfigurer;
 
     @Nullable
     @Autowired(required = false)
@@ -173,7 +178,10 @@ public class PaymentIntentV2ServiceImpl implements PaymentIntentV2Service {
         try {
             // Phase A: all pre-gateway reads and writes in their own committed transaction.
             TransactionTemplate phaseATx = new TransactionTemplate(transactionManager);
-            PhaseAResult phaseA = phaseATx.execute(status -> executePhaseA(merchantId, id, request));
+            PhaseAResult phaseA = phaseATx.execute(status -> {
+                applyMerchantContext(merchantId);
+                return executePhaseA(merchantId, id, request);
+            });
 
             if (phaseA.isEarlyExit()) {
                 return phaseA.earlyExitResponse();
@@ -187,8 +195,10 @@ public class PaymentIntentV2ServiceImpl implements PaymentIntentV2Service {
             // Phase C: persist gateway outcome in an independent REQUIRES_NEW transaction.
             TransactionTemplate phaseCTx = new TransactionTemplate(transactionManager);
             phaseCTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-            PaymentIntentV2 updated = phaseCTx.execute(
-                    status -> executePhaseC(phaseA.intent(), phaseA.attempt(), gatewayResult, latencyMs));
+            PaymentIntentV2 updated = phaseCTx.execute(status -> {
+                applyMerchantContext(merchantId);
+                return executePhaseC(phaseA.intent(), phaseA.attempt(), gatewayResult, latencyMs);
+            });
 
             return paymentIntentV2Mapper.toResponseDTO(updated);
         } catch (Exception e) {
@@ -393,6 +403,12 @@ public class PaymentIntentV2ServiceImpl implements PaymentIntentV2Service {
     private PaymentIntentV2 loadIntent(Long merchantId, Long id) {
         return paymentIntentV2Repository.findByMerchantIdAndId(merchantId, id)
                 .orElseThrow(() -> PaymentIntentException.notFound(merchantId, id));
+    }
+
+    private void applyMerchantContext(Long merchantId) {
+        if (rlsTenantContextConfigurer != null) {
+            rlsTenantContextConfigurer.applyMerchantContext(merchantId);
+        }
     }
 
     private PaymentMethod resolvePaymentMethod(PaymentIntentV2 intent,

@@ -1,13 +1,13 @@
 # ─── Stage 1: Build ───────────────────────────────────────────────────────────
-FROM eclipse-temurin:17-jdk-alpine AS builder
+FROM maven:3.9-eclipse-temurin-17-alpine AS builder
 WORKDIR /app
 
 # Cache dependency layer — only re-downloads when pom.xml changes
 COPY pom.xml .
-RUN mvn dependency:go-offline -q || true
+RUN mvn dependency:go-offline -q
 
 COPY src src
-RUN ./mvnw clean package -DskipTests -q || mvn clean package -DskipTests -q
+RUN mvn clean package -DskipTests -q
 
 # ─── Stage 2: Runtime ─────────────────────────────────────────────────────────
 FROM eclipse-temurin:17-jre-alpine
