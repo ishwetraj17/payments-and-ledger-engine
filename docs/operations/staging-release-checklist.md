@@ -1,4 +1,4 @@
-# Staging Release Checklist — FirstClub Membership Platform
+# Staging Release Checklist — Payments and Ledger Engine Membership Platform
 
 > **How to use this checklist**
 > Complete every section in order before promoting a release candidate to production.
@@ -41,7 +41,7 @@ Run these `curl` commands against `$BASE_URL` and record results.
 
 ```bash
 # Replace with your staging URL
-export BASE_URL="https://staging.firstclub.example.com"
+export BASE_URL="https://staging.payments-ledger.example.com"
 ```
 
 | # | Check | Command | Expected | Result | Notes |

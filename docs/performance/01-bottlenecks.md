@@ -125,7 +125,7 @@ WHERE batch_date = :date
 
 **Planned relief:**
 - Redis lock per subscription (1-second TTL) to prevent concurrent modification before the DB TX
-- Key: `{env}:firstclub:sub:lock:{subscriptionId}`
+- Key: `{env}:payments-ledger:sub:lock:{subscriptionId}`
 
 ---
 

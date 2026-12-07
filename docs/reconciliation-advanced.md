@@ -184,5 +184,5 @@ All lifecycle transitions are idempotent at the service level.
 
 ## Swagger
 
-`com.firstclub.recon.controller` is now registered in `springdoc.packages-to-scan`,
+`com.shwetraj.recon.controller` is now registered in `springdoc.packages-to-scan`,
 so all four new controllers appear in the Swagger UI at `/swagger-ui.html`.

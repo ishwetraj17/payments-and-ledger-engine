@@ -8,7 +8,7 @@ All API responses use a consistent error format based on RFC 7807 (Problem Detai
 
 ```json
 {
-  "type": "https://api.firstclub.com/errors/validation-failed",
+  "type": "https://api.example.com/errors/validation-failed",
   "title": "Validation Failed",
   "status": 400,
   "detail": "The request body contained invalid fields.",

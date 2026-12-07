@@ -3,7 +3,7 @@
 ## Overview
 
 The payments module implements a **Stripe-like PaymentIntent lifecycle** on top of
-the FirstClub Membership platform.  It ships with:
+the Payments and Ledger Engine Membership platform.  It ships with:
 
 | Component | Description |
 |---|---|

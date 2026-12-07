@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-FirstClub Membership Program - USER STRESS TESTING SUITE
+Payments and Ledger Engine - USER STRESS TESTING SUITE
 ========================================================
 Ultra-intensive user stress testing with 5000 users performing complex 
 subscription operations across all 9 membership plans with comprehensive
@@ -857,7 +857,7 @@ class UserStressTestSuite:
         """Run the complete user stress test suite"""
         self.start_time = time.time()
         
-        print("🚀 FirstClub Membership Program - USER STRESS TESTING SUITE")
+        print("🚀 Payments and Ledger Engine - USER STRESS TESTING SUITE")
         print("=" * 100)
         print(f"🎯 Target: {self.num_users} users with intensive plan operations")
         print(f"📊 Plan Operations: All users subscribe → Random plan changes → Upgrades/Downgrades")

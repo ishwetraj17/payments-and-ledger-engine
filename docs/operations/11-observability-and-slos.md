@@ -6,7 +6,7 @@
 
 ## Overview
 
-Phase 21 adds production-grade observability to the FirstClub membership platform:
+The platform includes observability and SLO instrumentation for its showcase workloads:
 
 | Layer | What Was Added |
 |-------|---------------|
@@ -278,7 +278,7 @@ Metrics are exposed at:
 Configure Prometheus to scrape every 15 seconds:
 ```yaml
 scrape_configs:
-  - job_name: firstclub-membership
+  - job_name: payments-ledger-membership
     scrape_interval: 15s
     static_configs:
       - targets: ['localhost:8080']

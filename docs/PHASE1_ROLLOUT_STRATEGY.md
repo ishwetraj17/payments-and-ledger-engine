@@ -42,7 +42,7 @@ Migrations run automatically on Flyway startup. Deploy **migration-only** by app
 
 ```bash
 # Apply migrations without starting the application
-./mvnw flyway:migrate -Dflyway.url=jdbc:postgresql://prod-db:5432/membershipdb \
+./mvnw flyway:migrate -Dflyway.url=jdbc:postgresql://prod-db:5432/payments_ledger \
     -Dflyway.user=${DB_USER} -Dflyway.password=${DB_PASSWORD}
 ```
 

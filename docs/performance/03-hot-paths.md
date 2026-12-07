@@ -274,11 +274,11 @@ It must be sub-millisecond to avoid adding meaningful latency to the hot paths a
 
 | Policy | Key pattern | Default limit | Window |
 |---|---|---|---|
-| `AUTH_BY_IP` | `{env}:firstclub:rl:auth:ip:{ip}` | 20 req | 5 min |
-| `AUTH_BY_EMAIL` | `{env}:firstclub:rl:auth:user:{email}` | 10 req | 15 min |
-| `PAYMENT_CONFIRM` | `{env}:firstclub:rl:payconfirm:{merchantId}:{customerId}` | 10 req | 10 min |
-| `WEBHOOK_INGEST` | `{env}:firstclub:rl:webhook:{provider}:{ip}` | 200 req | 1 min |
-| `APIKEY_GENERAL` | `{env}:firstclub:rl:apikey:{merchantId}:{keyPrefix}` | 1 000 req | 1 min |
+| `AUTH_BY_IP` | `{env}:payments-ledger:rl:auth:ip:{ip}` | 20 req | 5 min |
+| `AUTH_BY_EMAIL` | `{env}:payments-ledger:rl:auth:user:{email}` | 10 req | 15 min |
+| `PAYMENT_CONFIRM` | `{env}:payments-ledger:rl:payconfirm:{merchantId}:{customerId}` | 10 req | 10 min |
+| `WEBHOOK_INGEST` | `{env}:payments-ledger:rl:webhook:{provider}:{ip}` | 200 req | 1 min |
+| `APIKEY_GENERAL` | `{env}:payments-ledger:rl:apikey:{merchantId}:{keyPrefix}` | 1 000 req | 1 min |
 
 All limits are overridable via `app.rate-limit.policies.<POLICY_NAME>.limit` and `.window-seconds`.
 

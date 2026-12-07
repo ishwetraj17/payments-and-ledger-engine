@@ -1,0 +1,248 @@
+{
+  "__inputs": [
+    {"name": "DS_PROMETHEUS", "label": "Prometheus", "type": "datasource", "pluginId": "prometheus"}
+  ],
+  "title": "Payments and Ledger Engine",
+  "uid": "payments-ledger-payments-v1",
+  "schemaVersion": 38,
+  "version": 2,
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "API Request Rate (req/s)",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 0, "w": 8, "h": 6},
+      "targets": [{"expr": "rate(http_server_requests_seconds_count{job=\"payments-ledger\"}[1m])", "legendFormat": "{{uri}}"}]
+    },
+    {
+      "id": 2,
+      "title": "API P99 Latency (ms)",
+      "type": "timeseries",
+      "gridPos": {"x": 8, "y": 0, "w": 8, "h": 6},
+      "targets": [{"expr": "histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job=\"payments-ledger\"}[5m])) * 1000", "legendFormat": "p99"}]
+    },
+    {
+      "id": 3,
+      "title": "API Error Rate (%)",
+      "type": "timeseries",
+      "gridPos": {"x": 16, "y": 0, "w": 8, "h": 6},
+      "targets": [{"expr": "rate(http_server_requests_seconds_count{status=~\"5..\",job=\"payments-ledger\"}[1m]) / rate(http_server_requests_seconds_count{job=\"payments-ledger\"}[1m]) * 100", "legendFormat": "error %"}]
+    },
+    {
+      "id": 4,
+      "title": "Outbox Backlog Age (s)",
+      "type": "stat",
+      "gridPos": {"x": 0, "y": 6, "w": 4, "h": 4},
+      "targets": [{"expr": "outbox_backlog_age_seconds"}],
+      "thresholds": {"steps": [{"value": 0, "color": "green"}, {"value": 30, "color": "yellow"}, {"value": 120, "color": "red"}]}
+    },
+    {
+      "id": 5,
+      "title": "Outbox Adaptive Batch Size",
+      "type": "stat",
+      "gridPos": {"x": 4, "y": 6, "w": 4, "h": 4},
+      "targets": [{"expr": "outbox_adaptive_batch_size"}]
+    },
+    {
+      "id": 6,
+      "title": "Outbox Events Dispatched (rate/s)",
+      "type": "timeseries",
+      "gridPos": {"x": 8, "y": 6, "w": 8, "h": 6},
+      "targets": [{"expr": "rate(outbox_items_dispatched_total[1m])", "legendFormat": "dispatched/s"}]
+    },
+    {
+      "id": 7,
+      "title": "DB Lock Wait Sessions",
+      "type": "stat",
+      "gridPos": {"x": 16, "y": 6, "w": 4, "h": 4},
+      "targets": [{"expr": "db_lock_wait_sessions"}],
+      "thresholds": {"steps": [{"value": 0, "color": "green"}, {"value": 3, "color": "yellow"}, {"value": 10, "color": "red"}]}
+    },
+    {
+      "id": 8,
+      "title": "Pool Pressure (%)",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 12, "w": 8, "h": 6},
+      "targets": [
+        {"expr": "pool_pressure_active_pct{pool=\"scheduler\"}", "legendFormat": "scheduler"},
+        {"expr": "pool_pressure_active_pct{pool=\"outbox\"}", "legendFormat": "outbox"}
+      ]
+    },
+    {
+      "id": 9,
+      "title": "HikariCP Active Connections",
+      "type": "timeseries",
+      "gridPos": {"x": 8, "y": 12, "w": 8, "h": 6},
+      "targets": [{"expr": "hikaricp_connections_active{job=\"payments-ledger\"}", "legendFormat": "{{pool}}"}]
+    },
+    {
+      "id": 10,
+      "title": "JVM Heap Used (%)",
+      "type": "gauge",
+      "gridPos": {"x": 16, "y": 12, "w": 4, "h": 4},
+      "targets": [{"expr": "jvm_heap_used_pct"}],
+      "thresholds": {"steps": [{"value": 0, "color": "green"}, {"value": 70, "color": "yellow"}, {"value": 85, "color": "red"}]}
+    },
+    {
+      "id": 11,
+      "title": "Table Sizes (bytes)",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 18, "w": 12, "h": 6},
+      "targets": [{"expr": "db_table_size_bytes", "legendFormat": "{{table}}"}]
+    },
+    {
+      "id": 12,
+      "title": "Dead Tuple Count",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 18, "w": 12, "h": 6},
+      "targets": [{"expr": "db_dead_tup_count", "legendFormat": "{{table}}"}]
+    },
+    {
+      "id": 13,
+      "title": "Lock Acquisition Duration P99 (ms)",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 24, "w": 8, "h": 6},
+      "targets": [{"expr": "histogram_quantile(0.99, rate(lock_acquisition_duration_seconds_bucket[5m])) * 1000", "legendFormat": "p99"}]
+    },
+    {
+      "id": 14,
+      "title": "Lock Acquisition Timeouts/min",
+      "type": "stat",
+      "gridPos": {"x": 8, "y": 24, "w": 4, "h": 4},
+      "targets": [{"expr": "rate(lock_acquisition_timeout_total[1m]) * 60"}],
+      "thresholds": {"steps": [{"value": 0, "color": "green"}, {"value": 1, "color": "yellow"}, {"value": 5, "color": "red"}]}
+    },
+    {
+      "id": 15,
+      "title": "Replica Lag (s)",
+      "type": "stat",
+      "gridPos": {"x": 12, "y": 24, "w": 4, "h": 4},
+      "targets": [{"expr": "db_replica_lag_seconds"}],
+      "thresholds": {"steps": [{"value": 0, "color": "green"}, {"value": 10, "color": "yellow"}, {"value": 30, "color": "red"}]}
+    },
+    {
+      "id": 16,
+      "title": "MV Refresh Errors",
+      "type": "stat",
+      "gridPos": {"x": 16, "y": 24, "w": 4, "h": 4},
+      "targets": [{"expr": "rate(mv_refresh_errors_total[5m]) * 300"}],
+      "thresholds": {"steps": [{"value": 0, "color": "green"}, {"value": 1, "color": "red"}]}
+    },
+
+    {"id": 100, "title": "── Webhook DLQ ──", "type": "row", "collapsed": false, "gridPos": {"x": 0, "y": 30, "w": 24, "h": 1}},
+    {
+      "id": 17,
+      "title": "Webhook DLQ Depth (QUEUED)",
+      "type": "stat",
+      "gridPos": {"x": 0, "y": 31, "w": 4, "h": 4},
+      "targets": [{"expr": "webhook_dlq_depth"}],
+      "thresholds": {"steps": [{"value": 0, "color": "green"}, {"value": 10, "color": "yellow"}, {"value": 50, "color": "red"}]}
+    },
+    {
+      "id": 18,
+      "title": "Webhook DLQ Ingest Rate",
+      "type": "timeseries",
+      "gridPos": {"x": 4, "y": 31, "w": 8, "h": 6},
+      "targets": [
+        {"expr": "rate(webhook_dlq_ingest_total[5m])", "legendFormat": "ingested/s"},
+        {"expr": "rate(webhook_dlq_replay_total[5m])", "legendFormat": "replayed/s"},
+        {"expr": "rate(webhook_dlq_poisoned_total[5m])", "legendFormat": "poisoned/s"}
+      ]
+    },
+    {
+      "id": 19,
+      "title": "Webhook DLQ Poisoned (total)",
+      "type": "stat",
+      "gridPos": {"x": 12, "y": 31, "w": 4, "h": 4},
+      "targets": [{"expr": "webhook_dlq_poisoned_total"}],
+      "thresholds": {"steps": [{"value": 0, "color": "green"}, {"value": 1, "color": "red"}]}
+    },
+    {
+      "id": 20,
+      "title": "Webhook DLQ Resolved (total)",
+      "type": "stat",
+      "gridPos": {"x": 16, "y": 31, "w": 4, "h": 4},
+      "targets": [{"expr": "webhook_dlq_resolved_total"}],
+      "thresholds": {"steps": [{"value": 0, "color": "blue"}]}
+    },
+
+    {"id": 101, "title": "── Outbox Integrity ──", "type": "row", "collapsed": false, "gridPos": {"x": 0, "y": 37, "w": 24, "h": 1}},
+    {
+      "id": 21,
+      "title": "Outbox Oldest Stuck Event Age (s)",
+      "type": "stat",
+      "gridPos": {"x": 0, "y": 38, "w": 4, "h": 4},
+      "targets": [{"expr": "outbox_stuck_age_seconds"}],
+      "thresholds": {"steps": [{"value": 0, "color": "green"}, {"value": 300, "color": "yellow"}, {"value": 600, "color": "red"}]}
+    },
+    {
+      "id": 22,
+      "title": "Outbox Stuck Event Count",
+      "type": "stat",
+      "gridPos": {"x": 4, "y": 38, "w": 4, "h": 4},
+      "targets": [{"expr": "outbox_stuck_count"}],
+      "thresholds": {"steps": [{"value": 0, "color": "green"}, {"value": 1, "color": "yellow"}, {"value": 5, "color": "red"}]}
+    },
+
+    {"id": 102, "title": "── Secrets & Credentials ──", "type": "row", "collapsed": false, "gridPos": {"x": 0, "y": 43, "w": 24, "h": 1}},
+    {
+      "id": 23,
+      "title": "Credential Rotations (promotes/h)",
+      "type": "stat",
+      "gridPos": {"x": 0, "y": 44, "w": 4, "h": 4},
+      "targets": [{"expr": "increase(secrets_rotation_promote_total[1h])"}],
+      "thresholds": {"steps": [{"value": 0, "color": "green"}]}
+    },
+    {
+      "id": 24,
+      "title": "Credential Rotation Timeline",
+      "type": "timeseries",
+      "gridPos": {"x": 4, "y": 44, "w": 8, "h": 6},
+      "targets": [
+        {"expr": "rate(secrets_rotation_prepare_total[5m])", "legendFormat": "prepares/s"},
+        {"expr": "rate(secrets_rotation_promote_total[5m])", "legendFormat": "promotes/s"}
+      ]
+    },
+
+    {"id": 103, "title": "── Audit Trail ──", "type": "row", "collapsed": false, "gridPos": {"x": 0, "y": 51, "w": 24, "h": 1}},
+    {
+      "id": 25,
+      "title": "Audit Entries Written (rate)",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 52, "w": 8, "h": 6},
+      "targets": [
+        {"expr": "rate(http_server_requests_seconds_count{uri=~\".*/audit.*\"}[1m])", "legendFormat": "audit writes/s"}
+      ]
+    },
+    {
+      "id": 26,
+      "title": "Audit Chain Integrity Failures",
+      "type": "stat",
+      "gridPos": {"x": 8, "y": 52, "w": 4, "h": 4},
+      "targets": [{"expr": "increase(audit_chain_integrity_failures_total[1h])"}],
+      "thresholds": {"steps": [{"value": 0, "color": "green"}, {"value": 1, "color": "red"}]}
+    },
+
+    {"id": 104, "title": "── Reconciliation ──", "type": "row", "collapsed": false, "gridPos": {"x": 0, "y": 59, "w": 24, "h": 1}},
+    {
+      "id": 27,
+      "title": "Reconciliation Mismatches",
+      "type": "stat",
+      "gridPos": {"x": 0, "y": 60, "w": 4, "h": 4},
+      "targets": [{"expr": "recon_mismatch_total"}],
+      "thresholds": {"steps": [{"value": 0, "color": "green"}, {"value": 1, "color": "red"}]}
+    },
+    {
+      "id": 28,
+      "title": "Reconciliation Last Run (seconds ago)",
+      "type": "stat",
+      "gridPos": {"x": 4, "y": 60, "w": 4, "h": 4},
+      "targets": [{"expr": "time() - recon_last_run_timestamp"}],
+      "thresholds": {"steps": [{"value": 0, "color": "green"}, {"value": 3600, "color": "yellow"}, {"value": 7200, "color": "red"}]}
+    }
+  ],
+  "annotations": {"list": [{"builtIn": 1, "hide": true, "iconColor": "rgba(0, 211, 255, 1)", "name": "Annotations & Alerts", "type": "dashboard"}]},
+  "templating": {"list": [{"current": {}, "hide": 0, "includeAll": false, "name": "instance", "options": [], "query": "label_values(jvm_memory_used_bytes{job=\"payments-ledger\"}, instance)", "refresh": 1, "type": "query"}]},
+  "time": {"from": "now-1h", "to": "now"}
+}

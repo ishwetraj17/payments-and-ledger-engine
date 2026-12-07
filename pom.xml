@@ -12,7 +12,7 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.firstclub</groupId>
+    <groupId>com.shwetraj</groupId>
     <artifactId>payments-and-ledger-engine</artifactId>
     <version>1.0.0</version>
     <packaging>jar</packaging>
@@ -343,24 +343,24 @@
                                   - integrity (15% test coverage, 15 checkers with 0 unit tests)
                                   - ledger (28% test coverage, revenue projection/catch-up untested)
                                   - platform.checkpoint (package does not exist)
-                                  - reconciliation (wrong name; real package is com.firstclub.recon)
+                                  - reconciliation (wrong name; real package is com.shwetraj.recon)
                                 These can be added back once dedicated tests are written.
                             -->
                             <targetClasses>
-                                <param>com.firstclub.billing.*</param>
-                                <param>com.firstclub.payments.*</param>
-                                <param>com.firstclub.dunning.*</param>
-                                <param>com.firstclub.platform.idempotency.*</param>
-                                <param>com.firstclub.outbox.*</param>
+                                <param>com.shwetraj.billing.*</param>
+                                <param>com.shwetraj.payments.*</param>
+                                <param>com.shwetraj.dunning.*</param>
+                                <param>com.shwetraj.platform.idempotency.*</param>
+                                <param>com.shwetraj.outbox.*</param>
                             </targetClasses>
 
                             <!-- Test classes aligned to targetClasses -->
                             <targetTests>
-                                <param>com.firstclub.billing.*</param>
-                                <param>com.firstclub.payments.*</param>
-                                <param>com.firstclub.dunning.*</param>
-                                <param>com.firstclub.membership.idempotency.*</param>
-                                <param>com.firstclub.outbox.*</param>
+                                <param>com.shwetraj.billing.*</param>
+                                <param>com.shwetraj.payments.*</param>
+                                <param>com.shwetraj.dunning.*</param>
+                                <param>com.shwetraj.membership.idempotency.*</param>
+                                <param>com.shwetraj.outbox.*</param>
                             </targetTests>
 
                             <!--

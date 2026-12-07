@@ -3,7 +3,7 @@
 ## Overview
 
 This document describes the domain event log system, event versioning (V29+),
-and the replay/validation tooling for the FirstClub Membership Platform.
+and the replay/validation tooling for the Payments and Ledger Engine Membership Platform.
 
 ---
 
@@ -58,8 +58,8 @@ All event type constants live in `DomainEventTypes` (two copies kept in sync):
 
 | Package | Class |
 |---|---|
-| `com.firstclub.events.service` | Used by `DomainEventLog`, `ReplayService` |
-| `com.firstclub.outbox.config` | Used by `OutboxEvent` processing |
+| `com.shwetraj.events.service` | Used by `DomainEventLog`, `ReplayService` |
+| `com.shwetraj.outbox.config` | Used by `OutboxEvent` processing |
 
 ### Available Types (V29)
 

@@ -1,4 +1,4 @@
-# Operator Quick Reference — FirstClub Payments & Ledger Engine
+# Operator Quick Reference — Payments and Ledger Engine
 
 **Keep this document bookmarked.** It covers the most common operational tasks in 1–3 steps.
 
@@ -185,7 +185,7 @@ ORDER BY created_at DESC LIMIT 20;
 
 -- Check HikariCP connection counts
 SELECT COUNT(*), state FROM pg_stat_activity
-WHERE datname = 'firstclub'
+WHERE datname = 'payments-ledger'
 GROUP BY state;
 
 -- Long-running queries
@@ -222,7 +222,7 @@ grep "replica" app.log | grep -E "disabl|enabl|lag" | tail -20
 
 | Dashboard | Purpose |
 |-----------|---------|
-| FirstClub Phase 4 — Operational Resilience | Replay, DLQ, outbox, replica lag, feature flags, JVM |
-| FirstClub Payments | Payment funnel, billing, error rates (baseline) |
+| Payments and Ledger Engine Phase 4 — Operational Resilience | Replay, DLQ, outbox, replica lag, feature flags, JVM |
+| Payments and Ledger Engine Payments | Payment funnel, billing, error rates (baseline) |
 
 **Alert rules file**: `src/main/resources/grafana/alerting-rules.yml` (import to Grafana Alerting)

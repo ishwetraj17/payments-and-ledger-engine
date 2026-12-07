@@ -10,12 +10,12 @@ docker compose up -d
 
 echo ""
 echo "Waiting for Postgres to be healthy..."
-until docker compose exec -T postgres pg_isready -U membership_user -d membershipdb > /dev/null 2>&1; do
+until docker compose exec -T postgres pg_isready -U payments_ledger_app -d payments_ledger > /dev/null 2>&1; do
   sleep 1
 done
 
 echo ""
-echo "✓ Postgres is ready at  localhost:5432  (db=membershipdb, user=membership_user)"
-echo "✓ PgAdmin is ready at   http://localhost:5050  (email=admin@firstclub.com, pass=admin)"
+echo "✓ Postgres is ready at  localhost:5432  (db=payments_ledger, user=payments_ledger_app)"
+echo "✓ PgAdmin is ready at   http://localhost:5050  (email=admin@example.com, pass=admin)"
 echo ""
 echo "Run the application with:  scripts/run-local.sh"

@@ -1,7 +1,7 @@
 # Architecture Audit — Phase 0 & Phase 1 Hardening
 
 **Repository:** `payments-and-ledger-engine`  
-**Base package:** `com.firstclub`  
+**Base package:** `com.shwetraj`
 **Stack:** Spring Boot 3.4.3 · Spring Framework 6.x · Java 17 · JPA/Hibernate · PostgreSQL (prod) · H2 (dev) · Redis  
 **Audit date:** 2026-05-19  
 **Cumulative unit tests after Phase 0 + P1-1:** 196  
@@ -362,7 +362,7 @@ All counters emitted via `io.micrometer.core.instrument.MeterRegistry` injected 
 | Field | Value |
 |---|---|
 | **Severity** | CRITICAL |
-| **Class** | `DunningServiceV2Impl` (`com.firstclub.dunning.service.impl`) |
+| **Class** | `DunningServiceV2Impl` (`com.shwetraj.dunning.service.impl`) |
 | **Method** | `processDueV2Attempts()` → `processSingleV2Attempt()` |
 | **Blast radius** | All PAST_DUE subscriptions using V2 dunning policy |
 
@@ -383,7 +383,7 @@ All counters emitted via `io.micrometer.core.instrument.MeterRegistry` injected 
 | Field | Value |
 |---|---|
 | **Severity** | CRITICAL |
-| **Class** | `DunningService` (`com.firstclub.dunning.service`) |
+| **Class** | `DunningService` (`com.shwetraj.dunning.service`) |
 | **Method** | `processDueAttempts()` → `processSingleAttempt()` (in-process) |
 | **Blast radius** | All subscriptions on V1 (legacy) dunning path |
 
@@ -420,7 +420,7 @@ All counters emitted via `io.micrometer.core.instrument.MeterRegistry` injected 
 | Field | Value |
 |---|---|
 | **Severity** | HIGH |
-| **Class** | `IdempotencyFilter` (`com.firstclub.platform.idempotency`) |
+| **Class** | `IdempotencyFilter` (`com.shwetraj.platform.idempotency`) |
 | **Method** | `doFilterInternal()` at line ~152 |
 
 **Failure mode:** `IdempotencyFilter.doFilterInternal()` extracts the merchant identifier via:
@@ -445,7 +445,7 @@ If it returns `null`, the idempotency key is namespaced under `"anonymous"` — 
 | Field | Value |
 |---|---|
 | **Severity** | MEDIUM |
-| **Class** | `DisputeReserveCompletenessChecker` (`com.firstclub.integrity.checkers`) |
+| **Class** | `DisputeReserveCompletenessChecker` (`com.shwetraj.integrity.checkers`) |
 | **Method** | `check()` at line 43 |
 
 **Failure mode:** `disputeRepository.findAll()` loads every `Dispute` row into heap, then filters in-memory for `OPEN` and `UNDER_REVIEW` status. As disputes accumulate, this grows without bound.
@@ -461,7 +461,7 @@ If it returns `null`, the idempotency key is namespaced under `"anonymous"` — 
 | Field | Value |
 |---|---|
 | **Severity** | MEDIUM |
-| **Class** | `WebhookSignatureService` (`com.firstclub.payments.service`) |
+| **Class** | `WebhookSignatureService` (`com.shwetraj.payments.service`) |
 
 **Failure mode:** `@Value("${payments.webhook.secret}") private String secret` is a field injection. Spring fails injection at application context initialization time if the property is missing — so this does fail at startup. However, it fails with a generic `BeanCreationException` rather than a meaningful `IllegalStateException` at boot with an actionable error message. Contrast with `EncryptedStringConverter` which throws `IllegalStateException("PII_ENC_KEY env var must be set")` with an explicit message.
 
@@ -476,7 +476,7 @@ If it returns `null`, the idempotency key is namespaced under `"anonymous"` — 
 | Field | Value |
 |---|---|
 | **Severity** | MEDIUM |
-| **Class** | `RevenueRecognitionPostingServiceImpl` (`com.firstclub.ledger.revenue.service.impl`) |
+| **Class** | `RevenueRecognitionPostingServiceImpl` (`com.shwetraj.ledger.revenue.service.impl`) |
 | **Method** | `postDueRecognitionsForDate(LocalDate date)` |
 
 **Failure mode:** `scheduleRepository.findByRecognitionDateLessThanEqualAndStatus(date, PENDING)` returns an unbounded `List<RevenueRecognitionSchedule>`. If recognition is paused for several days and a large backlog accumulates, the first resumed run loads all PENDING schedules into heap.

@@ -1,6 +1,6 @@
 # Load Test Notes
 
-This document describes the load test scenarios for the FirstClub platform, the expected behavior under each load profile, success criteria, and known failure modes.
+This document describes the load test scenarios for the Payments and Ledger Engine platform, the expected behavior under each load profile, success criteria, and known failure modes.
 
 These tests are designed to be run against a staging or production-like environment with a Postgres instance matching prod sizing (not H2). The existing test suite uses H2 in-memory; these scenarios require realistic I/O latency.
 
@@ -248,12 +248,12 @@ Complement the Gatling load scenarios with deterministic multi-threaded integrat
 
 | Class | Package | What Is Tested |
 |---|---|---|
-| `SubscriptionConcurrencyIT` | `com.firstclub.concurrency` | `@Version` OCC on `SubscriptionV2` — only one of 10 concurrent cancel/pause callers succeeds |
-| `PaymentConcurrencyIT` | `com.firstclub.concurrency` | `@Version` OCC on `PaymentIntentV2` — only one of 10 concurrent cancel callers succeeds |
-| `RefundConcurrencyIT` | `com.firstclub.concurrency` | Pessimistic `FOR UPDATE` on `Payment` — 10 × £200 refund storm never exceeds £1,000 captured amount |
-| `WebhookConcurrencyIT` | `com.firstclub.concurrency` | SKIP LOCKED on `MerchantWebhookDelivery` — `WebhookDispatcher.dispatch()` called exactly once per delivery |
-| `DunningConcurrencyIT` | `com.firstclub.concurrency` | SKIP LOCKED on `DunningAttempt` — `PaymentGatewayPort.charge()` called exactly once per attempt |
-| `ReconConcurrencyIT` | `com.firstclub.concurrency` | Pessimistic write + `UNIQUE(report_date)` — 10 concurrent `runForDate()` calls produce exactly one `ReconReport` |
+| `SubscriptionConcurrencyIT` | `com.shwetraj.concurrency` | `@Version` OCC on `SubscriptionV2` — only one of 10 concurrent cancel/pause callers succeeds |
+| `PaymentConcurrencyIT` | `com.shwetraj.concurrency` | `@Version` OCC on `PaymentIntentV2` — only one of 10 concurrent cancel callers succeeds |
+| `RefundConcurrencyIT` | `com.shwetraj.concurrency` | Pessimistic `FOR UPDATE` on `Payment` — 10 × £200 refund storm never exceeds £1,000 captured amount |
+| `WebhookConcurrencyIT` | `com.shwetraj.concurrency` | SKIP LOCKED on `MerchantWebhookDelivery` — `WebhookDispatcher.dispatch()` called exactly once per delivery |
+| `DunningConcurrencyIT` | `com.shwetraj.concurrency` | SKIP LOCKED on `DunningAttempt` — `PaymentGatewayPort.charge()` called exactly once per attempt |
+| `ReconConcurrencyIT` | `com.shwetraj.concurrency` | Pessimistic write + `UNIQUE(report_date)` — 10 concurrent `runForDate()` calls produce exactly one `ReconReport` |
 
 ### Running
 

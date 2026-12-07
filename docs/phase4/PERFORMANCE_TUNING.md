@@ -1,9 +1,9 @@
-# Performance Tuning Guide — FirstClub Payments & Ledger Engine
+# Performance Tuning Guide — Payments and Ledger Engine
 
 ## Measurement First
 
 Always profile before tuning. The key instruments:
-- Prometheus / Grafana: `firstclub-phase4-ops-dashboard.json`
+- Prometheus / Grafana: `payments-ledger-phase4-ops-dashboard.json`
 - `GET /actuator/metrics` for JVM details
 - PostgreSQL `pg_stat_user_tables`, `pg_stat_user_indexes`, `EXPLAIN ANALYZE`
 - JVM thread dump: `GET /actuator/threaddump`
@@ -174,10 +174,10 @@ When replica is active, read traffic splits:
 Verify routing is effective:
 ```sql
 -- On replica: check active connections
-SELECT count(*) FROM pg_stat_activity WHERE datname = 'firstclub';
+SELECT count(*) FROM pg_stat_activity WHERE datname = 'payments-ledger';
 
 -- On primary: should be lower when replica is healthy
-SELECT count(*) FROM pg_stat_activity WHERE datname = 'firstclub';
+SELECT count(*) FROM pg_stat_activity WHERE datname = 'payments-ledger';
 ```
 
 If primary is still overloaded despite replica being active: check `db_replica_safe` metric — if 0, replica lag exceeded threshold. See SCALING_GUIDE §4.

@@ -61,7 +61,7 @@ UNKNOWN is the only **non-terminal, resolvable** state. The recovery scheduler w
 Every gateway request carries a `gateway_idempotency_key` in the format:
 
 ```
-firstclub:{intentId}:{attemptNumber}
+payments-ledger:{intentId}:{attemptNumber}
 ```
 
 **Why this format?**

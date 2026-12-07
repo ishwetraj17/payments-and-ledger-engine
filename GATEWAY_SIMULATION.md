@@ -1,4 +1,4 @@
-# FirstClub Payment Platform — Gateway Simulation Guide
+# Payments and Ledger Engine — Gateway Simulation Guide
 
 > **Last updated:** 2026-05-22  
 > **Purpose:** The simulated gateway mimics real fintech gateway behaviour without integrating live payment credentials, PCI scope, or paid infrastructure.

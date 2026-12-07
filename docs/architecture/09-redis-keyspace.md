@@ -21,20 +21,20 @@ Every caller that reads from Redis **must** implement a DB fallback.
 All platform Redis keys follow a canonical 5-segment format:
 
 ```
-{env}:firstclub:{domain}:{subdomain}:{identifier...}
+{env}:payments-ledger:{domain}:{subdomain}:{identifier...}
 ```
 
 | Segment | Source | Example |
 |---|---|---|
 | `{env}` | Active Spring profile | `prod`, `staging`, `dev` |
-| `firstclub` | Fixed application identifier (`RedisNamespaces.APP`) | `firstclub` |
+| `payments-ledger` | Fixed application identifier (`RedisNamespaces.APP`) | `payments-ledger` |
 | `{domain}` | Functional domain (`RedisNamespaces.*`) | `idem`, `rl`, `lock` |
 | `{subdomain}` | Sub-context within domain | `resp`, `lock`, `endpoint` |
 | `{identifier...}` | One or more entity identifiers | `merchantId:keyHash` |
 
 ### Design rationale
 
-- The `firstclub` fixed segment prevents key collisions when multiple applications share a Redis cluster.
+- The `payments-ledger` fixed segment prevents key collisions when multiple applications share a Redis cluster.
 - The `{env}` prefix allows prod and staging to share a cluster safely (though they should not in practice).
 - No segment may contain `:` — colons are reserved as separators.
 - All segments are lowercase. Exceptions: `GATEWAY` names are uppercased (see `RedisKeyFactory.gatewayHealthKey`).
@@ -74,42 +74,42 @@ All platform Redis keys follow a canonical 5-segment format:
 
 | Key pattern | Example | TTL | Fallback |
 |---|---|---|---|
-| `{env}:firstclub:idem:resp:{merchantId}:{keyHash}` | `prod:firstclub:idem:resp:42:abc123` | 24 h | `idempotency_keys` table |
-| `{env}:firstclub:idem:lock:{merchantId}:{keyHash}` | `prod:firstclub:idem:lock:42:abc123` | 30 s | `idempotency_keys` UNIQUE constraint |
+| `{env}:payments-ledger:idem:resp:{merchantId}:{keyHash}` | `prod:payments-ledger:idem:resp:42:abc123` | 24 h | `idempotency_keys` table |
+| `{env}:payments-ledger:idem:lock:{merchantId}:{keyHash}` | `prod:payments-ledger:idem:lock:42:abc123` | 30 s | `idempotency_keys` UNIQUE constraint |
 
 ### 4.2 Rate Limiting
 
 | Key pattern | Example | TTL | Fallback |
 |---|---|---|---|
-| `{env}:firstclub:rl:apikey:{merchantId}:{prefix}:{window}` | `prod:firstclub:rl:apikey:42:abc12345:1m` | 60 s | Per-JVM counter |
-| `{env}:firstclub:rl:{merchantId}:endpoint:{slug}` | `prod:firstclub:rl:42:endpoint:payment_capture` | 60 s | Per-JVM counter |
-| `{env}:firstclub:rl:auth:ip:{ip}` | `prod:firstclub:rl:auth:ip:1.2.3.4` | 60 s | None (best-effort) |
+| `{env}:payments-ledger:rl:apikey:{merchantId}:{prefix}:{window}` | `prod:payments-ledger:rl:apikey:42:abc12345:1m` | 60 s | Per-JVM counter |
+| `{env}:payments-ledger:rl:{merchantId}:endpoint:{slug}` | `prod:payments-ledger:rl:42:endpoint:payment_capture` | 60 s | Per-JVM counter |
+| `{env}:payments-ledger:rl:auth:ip:{ip}` | `prod:payments-ledger:rl:auth:ip:1.2.3.4` | 60 s | None (best-effort) |
 
 ### 4.3 Distributed Locks
 
 | Key pattern | Example | TTL | Fallback |
 |---|---|---|---|
-| `{env}:firstclub:lock:{entityType}:{entityId}` | `prod:firstclub:lock:subscription:991` | 30 s | `SELECT FOR UPDATE` |
-| `{env}:firstclub:scheduler:lock:{jobName}` | `prod:firstclub:scheduler:lock:dunning_daily` | 3600 s | `job_locks` table |
+| `{env}:payments-ledger:lock:{entityType}:{entityId}` | `prod:payments-ledger:lock:subscription:991` | 30 s | `SELECT FOR UPDATE` |
+| `{env}:payments-ledger:scheduler:lock:{jobName}` | `prod:payments-ledger:scheduler:lock:dunning_daily` | 3600 s | `job_locks` table |
 
 ### 4.4 Optimistic Concurrency
 
 | Key pattern | Example | TTL | Fallback |
 |---|---|---|---|
-| `{env}:firstclub:fence:{entityType}:{entityId}` | `prod:firstclub:fence:subscription:991` | None | `version` column (Hibernate OL) |
+| `{env}:payments-ledger:fence:{entityType}:{entityId}` | `prod:payments-ledger:fence:subscription:991` | None | `version` column (Hibernate OL) |
 
 ### 4.5 Worker Leases
 
 | Key pattern | Example | TTL | Fallback |
 |---|---|---|---|
-| `{env}:firstclub:worker:outbox:lease:event:{eventId}` | `prod:firstclub:worker:outbox:lease:event:12345` | 60 s | `outbox_events.locked_until` |
+| `{env}:payments-ledger:worker:outbox:lease:event:{eventId}` | `prod:payments-ledger:worker:outbox:lease:event:12345` | 60 s | `outbox_events.locked_until` |
 
 ### 4.6 Projection Hot-Cache
 
 | Key pattern | Example | TTL | Fallback |
 |---|---|---|---|
-| `{env}:firstclub:cache:projection:{merchantId}:kpi:{date}` | `prod:firstclub:cache:projection:42:kpi:2026-03-09` | 10 m | Live aggregate from `subscription_status_projection` |
-| `{env}:firstclub:proj:sub-status:{merchantId}:{subId}` | `prod:firstclub:proj:sub-status:42:sub-001` | 120 s | `subscription_status_projection` table |
+| `{env}:payments-ledger:cache:projection:{merchantId}:kpi:{date}` | `prod:payments-ledger:cache:projection:42:kpi:2026-03-09` | 10 m | Live aggregate from `subscription_status_projection` |
+| `{env}:payments-ledger:proj:sub-status:{merchantId}:{subId}` | `prod:payments-ledger:proj:sub-status:42:sub-001` | 120 s | `subscription_status_projection` table |
 
 ---
 
@@ -150,7 +150,7 @@ All key strings are generated by `RedisKeyFactory`. Never construct Redis key st
 String key = redisKeyFactory.distributedLockKey("subscription", subscriptionId);
 
 // WRONG — brittle, error-prone, invisible to namespace audit
-String key = "prod:firstclub:lock:subscription:" + subscriptionId;
+String key = "prod:payments-ledger:lock:subscription:" + subscriptionId;
 ```
 
 ---

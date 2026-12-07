@@ -124,7 +124,7 @@ Every method in `RedisOpsFacade` catches `RuntimeException`, classifies it, logs
 
 **Steps:**
 1. Identify the affected key namespace from the log.
-2. Flush the affected keyspace: `UNLINK {env}:firstclub:{domain}:*` (use `UNLINK`, not `DEL` — it is non-blocking).
+2. Flush the affected keyspace: `UNLINK {env}:payments-ledger:{domain}:*` (use `UNLINK`, not `DEL` — it is non-blocking).
 3. Deploys with DTO changes must increment the domain's cache key or flush stale keys as part of the release procedure.
 
 ---
@@ -134,7 +134,7 @@ Every method in `RedisOpsFacade` catches `RuntimeException`, classifies it, logs
 All Redis failure logs follow this format:
 
 ```
-WARN  RedisOpsFacade - Redis operation failed [op=get, key=prod:firstclub:idem:resp:42:abc123, classification=UNAVAILABLE]: Connection refused
+WARN  RedisOpsFacade - Redis operation failed [op=get, key=prod:payments-ledger:idem:resp:42:abc123, classification=UNAVAILABLE]: Connection refused
 ```
 
 Log fields:

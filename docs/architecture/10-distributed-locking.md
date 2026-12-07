@@ -1,6 +1,6 @@
 # Distributed Locking and Fencing Tokens
 
-**Platform layer:** `com.firstclub.platform.lock`  
+**Platform layer:** `com.shwetraj.platform.lock`
 **Status:** Production-ready  
 **Related docs:** [06-concurrency-model.md](06-concurrency-model.md) | [07-concurrency-strategy.md](07-concurrency-strategy.md) | [09-redis-keyspace.md](09-redis-keyspace.md)
 
@@ -110,7 +110,7 @@ Time 7:  Thread A tries to write subscription.status = ACTIVE with last_fence_to
 ### How the platform enforces fencing
 
 1. **Token generation:** `FencingTokenService.generateToken(resourceType, resourceId)` calls Redis
-   `INCR` on key `{env}:firstclub:fence:{type}:{id}`. Tokens are monotonically increasing across
+   `INCR` on key `{env}:payments-ledger:fence:{type}:{id}`. Tokens are monotonically increasing across
    all acquisitions of the same resource.
 
 2. **Token storage:** After acquiring the lock, `DistributedLockService` generates a fence token
@@ -146,8 +146,8 @@ All Redis keys follow the platform namespacing rules (see `09-redis-keyspace.md`
 
 | Purpose | Pattern | Example |
 |---|---|---|
-| Lock value | `{env}:firstclub:lock:{type}:{id}` | `prod:firstclub:lock:subscription:42` |
-| Fence counter | `{env}:firstclub:fence:{type}:{id}` | `prod:firstclub:fence:subscription:42` |
+| Lock value | `{env}:payments-ledger:lock:{type}:{id}` | `prod:payments-ledger:lock:subscription:42` |
+| Fence counter | `{env}:payments-ledger:fence:{type}:{id}` | `prod:payments-ledger:fence:subscription:42` |
 
 The lock value is the **owner token** (`{instanceId}:{threadId}:{uuid}`).  
 The fence key holds a monotonically increasing integer (Redis `INCR` counter, never reset).
@@ -247,7 +247,7 @@ All log lines include MDC context with `lock.resource` and (for acquisitions) `l
 ## Package structure
 
 ```
-com.firstclub.platform.lock/
+com.shwetraj.platform.lock/
   LockHandle.java                  — AutoCloseable handle; carries fence token
   LockAcquisitionResult.java       — Status enum + optional handle
   LockAcquisitionTimeoutException  — Thrown when retry window exhausted

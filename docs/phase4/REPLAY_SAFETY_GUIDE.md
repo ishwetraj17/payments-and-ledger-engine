@@ -1,4 +1,4 @@
-# Replay Safety Guide — FirstClub Payments & Ledger Engine
+# Replay Safety Guide — Payments and Ledger Engine
 
 ## Golden Rule
 

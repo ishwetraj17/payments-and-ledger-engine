@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document describes how FirstClub handles the evolution of event payloads over time
+This document describes how Payments and Ledger Engine handles the evolution of event payloads over time
 (schema versioning) and how domain events can be safely replayed without causing duplicate
 side effects.
 
@@ -74,7 +74,7 @@ The original event is **never modified**. A replay appends a new row to the appe
 
 ## Class Inventory
 
-### `com.firstclub.events.schema`
+### `com.shwetraj.events.schema`
 
 | Class                    | Role                                                                         |
 |--------------------------|------------------------------------------------------------------------------|
@@ -83,7 +83,7 @@ The original event is **never modified**. A replay appends a new row to the appe
 | `PayloadMigrationRegistry` | Spring component: collects all `PayloadMigrator` beans, chains them at runtime |
 | `DomainEventEnvelope`    | Record wrapper: original event + migrated payload + migration flags          |
 
-### `com.firstclub.events.replay`
+### `com.shwetraj.events.replay`
 
 | Class                  | Role                                                                           |
 |------------------------|--------------------------------------------------------------------------------|
@@ -93,7 +93,7 @@ The original event is **never modified**. A replay appends a new row to the appe
 | `ReplayRangeRequest`   | Request DTO for range replay: `from`, `to`, optional `eventType`, `merchantId` |
 | `ReplayResult`         | Response record: `originalEventId`, `replayEventId`, `replayed`, `skipReason`  |
 
-### `com.firstclub.outbox.schema`
+### `com.shwetraj.outbox.schema`
 
 | Class                          | Role                                                                        |
 |--------------------------------|-----------------------------------------------------------------------------|
@@ -148,7 +148,7 @@ public class InvoiceCreatedV1ToV2Migrator implements PayloadMigrator {
 Replays a single domain event by primary key.
 
 ```bash
-curl -X POST https://api.firstclub.com/api/v2/admin/events/42/replay \
+curl -X POST https://api.example.com/api/v2/admin/events/42/replay \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
@@ -183,7 +183,7 @@ When blocked:
 Replays all events in a time window, with optional filters.
 
 ```bash
-curl -X POST https://api.firstclub.com/api/v2/admin/events/replay-range \
+curl -X POST https://api.example.com/api/v2/admin/events/replay-range \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{

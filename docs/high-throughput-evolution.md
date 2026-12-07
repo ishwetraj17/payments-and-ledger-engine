@@ -128,7 +128,7 @@ Domain event → OutboxEvent → Kafka topic
 
 1. **Immediate:** Ensure every domain event is written to `outbox_events` before it is published in-process (already true for most events).
 2. **Phase A:** Add a Kafka `OutboxPublisher` alongside `OutboxPoller`. Both can run initially; phase out the poller.
-3. **Phase B:** Create a `ProjectionConsumer` that subscribes to `firstclub.domain.*` topics and updates projections. Disable `ProjectionEventListener`.
+3. **Phase B:** Create a `ProjectionConsumer` that subscribes to `payments-ledger.domain.*` topics and updates projections. Disable `ProjectionEventListener`.
 4. **Phase C:** Move projection tables to a read replica with `synchronous_commit=off` for lower write latency.
 
 ### Partitioned persistence targets

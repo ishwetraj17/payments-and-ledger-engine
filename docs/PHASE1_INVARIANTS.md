@@ -111,7 +111,7 @@ These invariants are enforced by a combination of DB-level constraints, applicat
 **Claim:** Each acquisition of a distributed lock for the same resource yields a strictly higher fencing token than all previous acquisitions.
 
 **Enforcement:**
-- `FencingTokenService.generateToken` calls Redis `INCR` on `{env}:firstclub:fence:{resourceType}:{resourceId}`.
+- `FencingTokenService.generateToken` calls Redis `INCR` on `{env}:payments-ledger:fence:{resourceType}:{resourceId}`.
 - Counter never resets — token is globally monotonic across all acquisitions.
 - `DistributedLockConcurrencyIT.fencingTokens_strictlyMonotonic_sequentialAcquisitions` proves this over 10 sequential acquisitions.
 - `DistributedLockConcurrencyIT.fencingTokens_concurrentAcquisitions_allDistinctAndPositive` proves all concurrent tokens are distinct.

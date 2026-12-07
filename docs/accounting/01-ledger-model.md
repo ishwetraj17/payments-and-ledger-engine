@@ -307,7 +307,7 @@ Each entry may be reversed **at most once**. If the reversal itself was incorrec
 
 This deliberately limits the reversal chain, keeping the audit trail short and comprehensible.
 
-### Helper Classes (all in `com.firstclub.ledger`)
+### Helper Classes (all in `com.shwetraj.ledger`)
 
 | Class | Responsibility |
 |---|---|

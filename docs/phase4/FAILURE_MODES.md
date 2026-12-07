@@ -1,4 +1,4 @@
-# Failure Modes Catalogue — FirstClub Payments & Ledger Engine
+# Failure Modes Catalogue — Payments and Ledger Engine
 
 Each entry describes what fails, how it's detected, the blast radius, and the automatic or manual recovery path.
 

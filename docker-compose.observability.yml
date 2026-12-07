@@ -1,7 +1,7 @@
 version: '3.9'
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# FirstClub Observability Stack
+# Payments and Ledger Engine Observability Stack
 #
 # Components:
 #   - Grafana Tempo  : Distributed tracing backend (OTLP-compatible)
@@ -27,7 +27,7 @@ services:
   # ── Grafana Tempo — Distributed trace storage ────────────────────────────────
   tempo:
     image: grafana/tempo:2.4.1
-    container_name: firstclub-tempo
+    container_name: payments-ledger-tempo
     command: ["-config.file=/etc/tempo.yaml"]
     volumes:
       - ./observability/tempo.yaml:/etc/tempo.yaml:ro
@@ -47,7 +47,7 @@ services:
   # ── Prometheus — Metrics collection ──────────────────────────────────────────
   prometheus:
     image: prom/prometheus:v2.51.0
-    container_name: firstclub-prometheus
+    container_name: payments-ledger-prometheus
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
@@ -69,7 +69,7 @@ services:
   # ── Grafana — Dashboards ──────────────────────────────────────────────────────
   grafana:
     image: grafana/grafana:10.3.3
-    container_name: firstclub-grafana
+    container_name: payments-ledger-grafana
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: "Viewer"

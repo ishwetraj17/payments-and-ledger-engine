@@ -95,7 +95,7 @@ All monetary columns in the database are `BIGINT` storing **minor units**
 
 ## 7. Redis rules
 
-- All keys follow the format `{env}:firstclub:{domain}:{subdomain}:{identifier}`.
+- All keys follow the format `{env}:payments-ledger:{domain}:{subdomain}:{identifier}`.
 - TTL is **mandatory** for every key that is not a permanent configuration entry.
 - Multi-key operations must use Lua scripts (atomic) or `MULTI/EXEC` pipelines.
 - Never use `KEYS *` in production.  Use `SCAN` with a cursor.
@@ -165,7 +165,7 @@ All domain exceptions extend `BaseDomainException`.  This allows the
 
 - Every public service method emits a Micrometer `Timer` and `Counter`.
 - Metric names use `snake_case` with domain-prefixed names:
-  `firstclub.payments.capture.duration`, `firstclub.subscription.renewal.total`.
+  `payments-ledger.payments.capture.duration`, `payments-ledger.subscription.renewal.total`.
 - MDC keys `requestId`, `correlationId`, `merchantId`, `apiVersion` must be set
   before any log line in a request context.
 - No `System.out.println`. No bare `e.printStackTrace()`.

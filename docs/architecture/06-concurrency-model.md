@@ -25,7 +25,7 @@ This document describes every domain where concurrent writes can occur and exact
 
 | Guard | Mechanism |
 |---|---|
-| Redis NX lock (Layer 3) | `SET NX EX 30` on `{env}:firstclub:idem:lock:{merchantId}:{rawKey}` — first concurrent request wins; others get `409 IDEMPOTENCY_IN_PROGRESS` immediately |
+| Redis NX lock (Layer 3) | `SET NX EX 30` on `{env}:payments-ledger:idem:lock:{merchantId}:{rawKey}` — first concurrent request wins; others get `409 IDEMPOTENCY_IN_PROGRESS` immediately |
 | Redis response cache (Layer 2) | Cached `IdempotencyResponseEnvelope` prevents any DB query for repeat requests within TTL |
 | DB primary key | Composite PK `"{merchantId}:{rawKey}"` on `idempotency_keys` — final guard when Redis is unavailable |
 | State machine | `@Version` optimistic locking on `subscriptions_v2.version` — any concurrent state change causes `OptimisticLockException` |
@@ -67,10 +67,10 @@ This document describes every domain where concurrent writes can occur and exact
 |---|---|
 | Business fingerprint | UNIQUE constraint on `payment_attempts_v2.business_fingerprint` — computed from `(intent_id, gateway_txn_id, outcome)` |
 | Intent terminal state | `SELECT FOR UPDATE` on `PaymentIntentV2` — if already `SUCCEEDED`, reject the second confirmation |
-| Idempotency fast-path | Redis response cache (`{env}:firstclub:idem:resp:…`) checked before DB; on HIT returns cached response with zero DB I/O |
-| **Phase 6 — webhook event-id dedup** | `{env}:firstclub:dedup:webhook:{provider}:{eventId}` SET NX TTL 3600 s — pre-DB fast-path in `WebhookDedupService.checkByEventId()` |
-| **Phase 6 — payload-hash dedup** | `{env}:firstclub:dedup:webhookfp:{provider}:{hash}` SET NX TTL 300 s — fallback when `eventId` is absent |
-| **Phase 6 — business-effect dedup** | `{env}:firstclub:dedup:biz:payment_capture_success:{fingerprint}` SET NX TTL 86400 s, backed by UNIQUE in `business_effect_fingerprints` |
+| Idempotency fast-path | Redis response cache (`{env}:payments-ledger:idem:resp:…`) checked before DB; on HIT returns cached response with zero DB I/O |
+| **Phase 6 — webhook event-id dedup** | `{env}:payments-ledger:dedup:webhook:{provider}:{eventId}` SET NX TTL 3600 s — pre-DB fast-path in `WebhookDedupService.checkByEventId()` |
+| **Phase 6 — payload-hash dedup** | `{env}:payments-ledger:dedup:webhookfp:{provider}:{hash}` SET NX TTL 300 s — fallback when `eventId` is absent |
+| **Phase 6 — business-effect dedup** | `{env}:payments-ledger:dedup:biz:payment_capture_success:{fingerprint}` SET NX TTL 86400 s, backed by UNIQUE in `business_effect_fingerprints` |
 
 **Result:** Exactly one ledger entry per payment capture, regardless of duplicate gateway callbacks.
 
@@ -83,7 +83,7 @@ This document describes every domain where concurrent writes can occur and exact
 | Guard | Mechanism |
 |---|---|
 | **Phase 15 — fingerprint idempotency** | SHA-256 fingerprint stored in `refunds_v2.request_fingerprint` (UNIQUE partial index) — replay of any request with an existing fingerprint returns the cached refund without touching the DB write path |
-| **Phase 15 — Redis pre-lock** | `{env}:firstclub:refund:lock:{paymentId}` SET NX TTL 10 s via `RedisKeyFactory.refundLockKey()` — reduces DB lock contention; degrades gracefully when Redis unavailable |
+| **Phase 15 — Redis pre-lock** | `{env}:payments-ledger:refund:lock:{paymentId}` SET NX TTL 10 s via `RedisKeyFactory.refundLockKey()` — reduces DB lock contention; degrades gracefully when Redis unavailable |
 | SELECT FOR UPDATE | Lock the `Payment` row during refund creation |
 | Application-level check | After acquiring lock: verify `refunded_amount + new_amount <= captured_amount` |
 
@@ -99,7 +99,7 @@ This document describes every domain where concurrent writes can occur and exact
 |---|---|
 | Unique constraint | One OPEN dispute per payment — application-level check with SELECT FOR UPDATE on `Payment` |
 | SELECT FOR UPDATE | Lock `Payment` during both `openDispute()` and `resolveDispute()` |
-| **Phase 15 — Redis pre-lock** | `{env}:firstclub:dispute:lock:{paymentId}` SET NX TTL 10 s via `RedisKeyFactory.disputeLockKey()` — reduces DB contention; degrades gracefully |
+| **Phase 15 — Redis pre-lock** | `{env}:payments-ledger:dispute:lock:{paymentId}` SET NX TTL 10 s via `RedisKeyFactory.disputeLockKey()` — reduces DB contention; degrades gracefully |
 | **Phase 15 — `reserve_posted` flag** | Set to `true` after `postDisputeOpen()` completes; marks accounting as done in the disputes row itself |
 | **Phase 15 — `resolution_posted` flag** | Set to `true` after WON/LOST accounting completes; any second `resolveDispute()` call throws HTTP 409 `DISPUTE_RESOLUTION_ALREADY_POSTED` |
 
@@ -149,8 +149,8 @@ This document describes every domain where concurrent writes can occur and exact
 | Guard | Mechanism |
 |---|---|
 | DB UNIQUE constraint | `UNIQUE(merchant_id, idempotency_key, endpoint)` on `idempotency_keys` — the second INSERT fails |
-| In-flight Redis lock (future) | `{env}:firstclub:idem:lock:{merchantId}:{idempotencyKey}` — SET NX with TTL; first request wins, second waits or gets 409 |
-| Cached response | After first request completes: `{env}:firstclub:idem:resp:{merchantId}:{idempotencyKey}` holds the response for fast replay |
+| In-flight Redis lock (future) | `{env}:payments-ledger:idem:lock:{merchantId}:{idempotencyKey}` — SET NX with TTL; first request wins, second waits or gets 409 |
+| Cached response | After first request completes: `{env}:payments-ledger:idem:resp:{merchantId}:{idempotencyKey}` holds the response for fast replay |
 
 ---
 
@@ -161,7 +161,7 @@ This document describes every domain where concurrent writes can occur and exact
 | Guard | Mechanism |
 |---|---|
 | FOR UPDATE SKIP LOCKED | Delivery workers use `SELECT ... FOR UPDATE SKIP LOCKED` to claim exclusive ownership of a delivery row |
-| Redis delivery lock (future) | `{env}:firstclub:webhook:lock:delivery:{deliveryId}` — SET NX for additional protection |
+| Redis delivery lock (future) | `{env}:payments-ledger:webhook:lock:delivery:{deliveryId}` — SET NX for additional protection |
 
 ---
 
@@ -172,7 +172,7 @@ This document describes every domain where concurrent writes can occur and exact
 | Guard | Mechanism |
 |---|---|
 | FOR UPDATE SKIP LOCKED | Poller claims rows exclusively |
-| Redis processing marker (future) | `{env}:firstclub:outbox:proc:{eventId}` — SET NX TTL 60s |
+| Redis processing marker (future) | `{env}:payments-ledger:outbox:proc:{eventId}` — SET NX TTL 60s |
 | Status check | Worker checks `status=PENDING` before processing; status update is atomic with processing |
 | **Phase 6 — DedupAwareOutboxHandler** | Abstract base class wraps every `handle()` call: pre-checks `BusinessEffectDedupService.checkAndRecord()` (Redis + DB); if DUPLICATE → logs and returns without calling `applyEffect()`. Any exception from `applyEffect()` propagates normally for retry. |
 
@@ -184,7 +184,7 @@ This document describes every domain where concurrent writes can occur and exact
 
 | Guard | Tier | Mechanism |
 |---|---|---|
-| Redis fast path | 1 | `{env}:firstclub:dedup:biz:{effectType}:{fingerprint}` SET NX TTL 86400 s |
+| Redis fast path | 1 | `{env}:payments-ledger:dedup:biz:{effectType}:{fingerprint}` SET NX TTL 86400 s |
 | DB durable path | 2 | INSERT INTO `business_effect_fingerprints` (effect_type, fingerprint) — caught by UNIQUE(effect_type, fingerprint) |
 | Race safety | Both | `DataIntegrityViolationException` from concurrent INSERT is caught and mapped to DUPLICATE; no exception leaks to the caller |
 
@@ -274,7 +274,7 @@ Fingerprint = SHA-256( merchantId + ":" + paymentId + ":" + amount + ":" + reaso
 | Layer | Key | TTL / Durability |
 |---|---|---|
 | DB unique index | `idx_refunds_v2_fingerprint` UNIQUE PARTIAL WHERE NOT NULL | Permanent — survives Redis restart |
-| Redis pre-lock | `{env}:firstclub:refund:lock:{paymentId}` SET NX | 10 s — supplemental |
+| Redis pre-lock | `{env}:payments-ledger:refund:lock:{paymentId}` SET NX | 10 s — supplemental |
 
 On replay (fingerprint match): the existing `RefundV2ResponseDTO` is returned immediately from `findByRequestFingerprint()`. No payment lock is acquired, no accounting is posted, no row is inserted.
 
@@ -293,8 +293,8 @@ These flags complement the Redis pre-lock — they are durable in-row markers th
 
 | Key pattern | TTL | Scope |
 |---|---|---|
-| `{env}:firstclub:refund:lock:{paymentId}` | 10 s | Per-payment refund ingestion lock |
-| `{env}:firstclub:dispute:lock:{paymentId}` | 10 s | Per-payment dispute open/resolve lock |
+| `{env}:payments-ledger:refund:lock:{paymentId}` | 10 s | Per-payment refund ingestion lock |
+| `{env}:payments-ledger:dispute:lock:{paymentId}` | 10 s | Per-payment dispute open/resolve lock |
 
 Both follow the platform's graceful-degradation pattern: `ObjectProvider<StringRedisTemplate>` — if `getIfAvailable()` returns `null`, the Redis step is skipped and correctness falls through to DB guards.
 
@@ -330,9 +330,9 @@ Phase 9 audited every hot write domain and formalised the concurrency strategy f
 
 | Class | Purpose |
 |---|---|
-| `com.firstclub.platform.concurrency.ConcurrencyConflictException` | Typed 409 exception with entity type, entity ID, and `ConflictReason` — replaces raw Hibernate OCC bubbling as 500 |
-| `com.firstclub.platform.concurrency.ConcurrencyGuard` | `withOptimisticLock` / `withUniqueConstraintGuard` utility; translates exceptions and logs with full MDC context (requestId, correlationId, merchantId) |
-| `com.firstclub.platform.concurrency.BusinessLockScope` | Registry enum documenting each lock scope, its strategy, invariant, and failure mode |
+| `com.shwetraj.platform.concurrency.ConcurrencyConflictException` | Typed 409 exception with entity type, entity ID, and `ConflictReason` — replaces raw Hibernate OCC bubbling as 500 |
+| `com.shwetraj.platform.concurrency.ConcurrencyGuard` | `withOptimisticLock` / `withUniqueConstraintGuard` utility; translates exceptions and logs with full MDC context (requestId, correlationId, merchantId) |
+| `com.shwetraj.platform.concurrency.BusinessLockScope` | Registry enum documenting each lock scope, its strategy, invariant, and failure mode |
 
 ### Per-Domain Guard Summary
 
@@ -376,7 +376,7 @@ Previously both would fall through to the generic `Exception` handler and return
 
 ## Phase 10 — Concurrency Integration Test Suite
 
-Six `@SpringBootTest` integration test classes in `src/test/java/com/firstclub/concurrency/`
+Six `@SpringBootTest` integration test classes in `src/test/java/com/shwetraj/concurrency/`
 prove that every concurrency guard from Phase 9 survives real thread contention
 against a live PostgreSQL container (Testcontainers `postgres:16`).
 

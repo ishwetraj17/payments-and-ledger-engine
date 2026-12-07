@@ -2,7 +2,7 @@
 
 ## Overview
 
-The FirstClub Membership Platform uses **date-based API versioning** (`YYYY-MM-DD`) rather than numeric major/minor versions. This scheme, adopted from production payment platforms (Stripe, Recurly, Paddle), provides:
+The Payments and Ledger Engine Membership Platform uses **date-based API versioning** (`YYYY-MM-DD`) rather than numeric major/minor versions. This scheme, adopted from production payment platforms (Stripe, Recurly, Paddle), provides:
 
 - **Self-documenting versions**: the version string tells you exactly when a breaking change was introduced.
 - **Lexicographic order == chronological order**: `"2025-01-01" > "2024-01-01"` is unambiguous.

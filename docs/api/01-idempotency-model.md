@@ -61,7 +61,7 @@ When a client retries with the same `Idempotency-Key` and same body, the server:
 ## Layer 2: Redis Response Cache
 
 **Enabled by:** `app.redis.enabled=true`  
-**Key:** `{env}:firstclub:idem:resp:{merchantId}:{rawKey}`  
+**Key:** `{env}:payments-ledger:idem:resp:{merchantId}:{rawKey}`
 **TTL:** `ttlHours × 3600` seconds (set per `@Idempotent(ttlHours=…)`)  
 **Value type:** `IdempotencyResponseEnvelope` (JSON) — contains `requestHash`, `endpointSignature`, `statusCode`, `responseBody`, `contentType`
 
@@ -79,7 +79,7 @@ When a client retries with the same `Idempotency-Key` and same body, the server:
 ## Layer 3: In-Flight NX Lock
 
 **Enabled by:** `app.redis.enabled=true`  
-**Key:** `{env}:firstclub:idem:lock:{merchantId}:{rawKey}`  
+**Key:** `{env}:payments-ledger:idem:lock:{merchantId}:{rawKey}`
 **TTL:** 30 seconds (auto-released; safety valve against crashes)  
 **Value type:** `IdempotencyProcessingMarker` (JSON) — contains `requestHash`, `endpointSignature`, `lockedAt`, `requestId`
 

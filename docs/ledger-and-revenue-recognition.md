@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document describes the double-entry accounting model used by the FirstClub billing
+This document describes the double-entry accounting model used by the Payments and Ledger Engine billing
 platform and the Revenue Recognition Engine introduced in Phase 10.
 
 ---

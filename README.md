@@ -1,31 +1,35 @@
-# Payments & Ledger Engine
+# Payments and Ledger Engine
 
-A fintech billing and payments **showcase project** for learning and demonstrating financial correctness, concurrency control, and operational design. It models the lifecycle from subscription enrollment through invoice generation, simulated payment orchestration, double-entry ledger posting, revenue recognition, and reconciliation. It is not a certified payment processor or a production-ready service.
+A standalone showcase project exploring **multi-merchant payment orchestration,
+double-entry accounting, and reconciliation**. The canonical flow starts with a
+merchant-scoped payment intent, runs a simulated gateway attempt, and records
+the financial outcome. Subscription billing is an optional workload, not the
+product's identity.
 
-The system manages the full financial lifecycle from a customer enrolling in a plan through invoice
-generation, payment orchestration, ledger posting, revenue recognition, and
-reconciliation with an explicit focus on financial correctness, concurrency
-safety, and operational explainability.
-
-Built by **Shwet Raj** as a long-running engineering project — 100 Flyway migrations and extensive architecture and operations documentation.
+This is a learning project, not a certified payment processor or production
+service. It does not connect to a real gateway or move real money.
 
 ---
 
 ![Java](https://img.shields.io/badge/Java-17%2B-orange?style=flat-square)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.3-brightgreen?style=flat-square)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-blue?style=flat-square)
-![Flyway](https://img.shields.io/badge/Flyway-99%20migrations-red?style=flat-square)
+![Flyway](https://img.shields.io/badge/Flyway-101%20migrations-red?style=flat-square)
 ![Redis](https://img.shields.io/badge/Redis-opt--in%20layer-DC382D?style=flat-square)
 
 ---
 
-## Why This Project Is Worth Reviewing
+## What the Engine Models
 
-This is not a subscription CRUD app. The domain surface covers:
+The system is a single Maven module and Spring Boot modular monolith, organized
+into logical domain packages. Its entry point is
+`com.shwetraj.PaymentsAndLedgerApplication`.
 
-The repository is one Maven module and one Spring Boot modular monolith; its entry point is
-`com.firstclub.PaymentsAndLedgerApplication`. Maven compiles the complete `src/main/java`
-source tree, not just the membership package.
+The primary path is:
+
+**Merchant → payment intent → gateway attempt → ledger posting → reconciliation**
+
+Supporting domains include:
 
 - **Multi-tenant architecture** — merchant-scoped resources, API-key scopes, and PostgreSQL RLS on selected high-sensitivity tables
 - **Double-entry ledger** — immutable journal with a typed Chart of Accounts; balance invariant enforced at the service layer before any write
@@ -36,7 +40,7 @@ source tree, not just the membership package.
 - **Dunning engine** — configurable retry policy, failure classification, and escalation logic
 - **Risk scoring** — rule-based evaluator with score decay, review queues, and case management
 - **Concurrency model documented per domain** — each bounded context specifies its locking strategy (optimistic, pessimistic, unique constraint, Redis NX) with explicit accepted races and failure modes
-- **100 Flyway migrations** — schema evolution is versioned and documented
+- **101 Flyway migrations** — schema evolution is versioned and documented
 - **80+ architecture and operations documents** — every significant design decision is written down
 
 ---
@@ -77,9 +81,10 @@ source tree, not just the membership package.
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-**Single deployable JAR.** Modules share a database but communicate through
-service interfaces and domain events — not direct cross-module JPA joins. The
-outbox bridges async boundaries without introducing a broker dependency.
+**Single deployable JAR.** These are logical package boundaries inside one
+process and shared database, not independently built Maven modules. The code
+uses service APIs and domain events in many flows, while some cross-domain
+repository access remains.
 
 ---
 
@@ -338,7 +343,7 @@ Flyway runs the schema migrations automatically on first startup. The simulator 
 | `http://localhost:8080/swagger-ui.html` | Interactive API documentation (springdoc) |
 | `http://localhost:8080/actuator/health` | Health endpoint with component detail |
 | `http://localhost:8080/actuator/prometheus` | Prometheus metrics scrape endpoint |
-| `http://localhost:5050` | pgAdmin UI (`admin@firstclub.com` / `admin`) |
+| `http://localhost:5050` | pgAdmin UI (`admin@example.com` / `admin`) |
 
 ### H2 in-memory profile — quick smoke test only
 
@@ -390,9 +395,9 @@ mvn test -Dtest="RefundConcurrencyIT"
 
 ---
 
-## Review This Repo in 5 Minutes
+## Explore the Engine
 
-If you are a senior engineer or interviewer and want a fast signal read:
+To explore the system:
 
 | Step | Where to look | What you will see |
 |---|---|---|
@@ -404,8 +409,8 @@ If you are a senior engineer or interviewer and want a fast signal read:
 | 6 | [`docs/architecture/02-bounded-contexts.md`](docs/architecture/02-bounded-contexts.md) | How modules are divided and what crosses their boundaries |
 | 7 | [`docs/architecture/08-scaling-path.md`](docs/architecture/08-scaling-path.md) | Honest bottleneck analysis and incremental evolution steps |
 | 8 | [`docs/operations/01-reconciliation-playbook.md`](docs/operations/01-reconciliation-playbook.md) | Operational reality of running a financial system |
-| 9 | [`src/test/java/com/firstclub/concurrency/`](src/test/java/com/firstclub/concurrency/) | Executable proof of locking invariants under load |
-| 10 | [`src/main/resources/db/migration/`](src/main/resources/db/migration/) | 100 versioned migrations tracing the system evolution |
+| 9 | [`src/test/java/com/shwetraj/concurrency/`](src/test/java/com/shwetraj/concurrency/) | Executable proof of locking invariants under load |
+| 10 | [`src/main/resources/db/migration/`](src/main/resources/db/migration/) | 101 versioned migrations tracing the system evolution |
 
 > **The two most impressive files in this repo are rows 1 and 2.** 
 > If you only have 2 minutes, read those.
@@ -440,7 +445,7 @@ docs/
 ## Project Structure
 
 ```
-src/main/java/com/firstclub/
+src/main/java/com/shwetraj/
 ├── merchant/           Tenant root, API keys, merchant status state machine
 ├── customer/           Customer identity, PII encryption
 ├── catalog/            Products, prices, pricing models
@@ -463,7 +468,7 @@ src/main/java/com/firstclub/
 └── audit/              Financial audit trail, @FinancialOperation aspect
 
 src/main/resources/db/migration/
-└── V1 → V69           Full Flyway migration history
+└── V1 → V101          Full Flyway migration history
 
 docs/
 └── architecture/ accounting/ api/ operations/ performance/ testing/ *.md

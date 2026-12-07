@@ -1,6 +1,6 @@
 # Scaling Roadmap
 
-Technical roadmap for evolving the FirstClub Membership Platform from a well-structured monolith to a horizontally scalable, service-distributed architecture.
+Technical roadmap for evolving the Payments and Ledger Engine Membership Platform from a well-structured monolith to a horizontally scalable, service-distributed architecture.
 
 ---
 
@@ -10,21 +10,21 @@ The platform is packaged as a single Spring Boot application with clearly separa
 
 | Package | Domain | Likely split candidate |
 |---|---|---|
-| `com.firstclub.payments` | Payment intents, methods, gateway routing, refunds, disputes | Yes — high TPS, audit requirements |
-| `com.firstclub.ledger` | Double-entry ledger, revenue recognition | Yes — strong consistency, own DB |
-| `com.firstclub.notifications.webhooks` | Outbound delivery, retry | Yes — async-first, fan-out pattern |
-| `com.firstclub.outbox` | Outbox poll + event dispatch | Yes — broker integration point |
-| `com.firstclub.recon` | Reconciliation, statement import, settlements | Yes — batch-heavy, separate SLA |
-| `com.firstclub.risk` | Rule evaluation, manual review queue | Yes — ML-ready |
-| `com.firstclub.merchant` | Merchant accounts, API keys, modes | Yes — multi-tenant boundary |
-| `com.firstclub.membership` | Users, plans, subscriptions (legacy v1) | Low priority — stable |
-| `com.firstclub.subscription` | Subscriptions v2, schedules | Medium — dunning dependency |
-| `com.firstclub.dunning` | Dunning policies, retry scheduler | Medium — coupled to payments |
-| `com.firstclub.catalog` | Products, prices, price versions | Low — mostly read traffic |
-| `com.firstclub.customer` | Customer profiles, notes | Low — reference data |
-| `com.firstclub.billing` | Invoices, discounts, tax | Medium — billing computation |
-| `com.firstclub.reporting.projections` | Read-model projections, snapshots | Yes — read-model split |
-| `com.firstclub.platform` | Idempotency, crypto, ops, state machine | Shared library |
+| `com.shwetraj.payments` | Payment intents, methods, gateway routing, refunds, disputes | Yes — high TPS, audit requirements |
+| `com.shwetraj.ledger` | Double-entry ledger, revenue recognition | Yes — strong consistency, own DB |
+| `com.shwetraj.notifications.webhooks` | Outbound delivery, retry | Yes — async-first, fan-out pattern |
+| `com.shwetraj.outbox` | Outbox poll + event dispatch | Yes — broker integration point |
+| `com.shwetraj.recon` | Reconciliation, statement import, settlements | Yes — batch-heavy, separate SLA |
+| `com.shwetraj.risk` | Rule evaluation, manual review queue | Yes — ML-ready |
+| `com.shwetraj.merchant` | Merchant accounts, API keys, modes | Yes — multi-tenant boundary |
+| `com.shwetraj.membership` | Users, plans, subscriptions (legacy v1) | Low priority — stable |
+| `com.shwetraj.subscription` | Subscriptions v2, schedules | Medium — dunning dependency |
+| `com.shwetraj.dunning` | Dunning policies, retry scheduler | Medium — coupled to payments |
+| `com.shwetraj.catalog` | Products, prices, price versions | Low — mostly read traffic |
+| `com.shwetraj.customer` | Customer profiles, notes | Low — reference data |
+| `com.shwetraj.billing` | Invoices, discounts, tax | Medium — billing computation |
+| `com.shwetraj.reporting.projections` | Read-model projections, snapshots | Yes — read-model split |
+| `com.shwetraj.platform` | Idempotency, crypto, ops, state machine | Shared library |
 
 ### Monolith strengths (keep these now)
 
@@ -77,12 +77,12 @@ Split out as independent processes sharing the same DB initially:
 ### Kafka topic design (when broker is introduced)
 
 ```
-firstclub.domain.payment.succeeded
-firstclub.domain.subscription.activated
-firstclub.domain.subscription.cancelled
-firstclub.domain.invoice.created
-firstclub.domain.refund.issued
-firstclub.domain.dispute.opened
+payments-ledger.domain.payment.succeeded
+payments-ledger.domain.subscription.activated
+payments-ledger.domain.subscription.cancelled
+payments-ledger.domain.invoice.created
+payments-ledger.domain.refund.issued
+payments-ledger.domain.dispute.opened
 ```
 
 - Partition key: `merchant_id` — all events for a merchant land on the same partition in order.

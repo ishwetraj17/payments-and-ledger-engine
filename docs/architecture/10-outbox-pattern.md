@@ -116,14 +116,14 @@ idx_outbox_lease_expiry    -- lease_expires_at WHERE status='PROCESSING'
 
 | Class | Package | Role |
 |---|---|---|
-| `OutboxEventType` | `com.firstclub.outbox` | Enum of event types requiring a handler |
-| `OutboxPrioritySelector` | `com.firstclub.outbox.ordering` | Two-tier batch selection (fresh first) |
-| `OutboxAggregateSequencer` | `com.firstclub.outbox.ordering` | Assigns per-aggregate sequence numbers |
-| `OutboxLeaseHeartbeat` | `com.firstclub.outbox.lease` | Scheduled heartbeat that renews leases |
-| `OutboxLeaseRecoveryService` | `com.firstclub.outbox.lease` | Recovers expired/stale leases |
-| `OutboxOpsController` | `com.firstclub.outbox.api` | Admin ops endpoints |
-| `OutboxEventHandlerRegistry` | `com.firstclub.outbox.handler` | Registry + startup validation |
-| `OutboxService` | `com.firstclub.outbox.service` | Core publish/poll/requeue orchestration |
+| `OutboxEventType` | `com.shwetraj.outbox` | Enum of event types requiring a handler |
+| `OutboxPrioritySelector` | `com.shwetraj.outbox.ordering` | Two-tier batch selection (fresh first) |
+| `OutboxAggregateSequencer` | `com.shwetraj.outbox.ordering` | Assigns per-aggregate sequence numbers |
+| `OutboxLeaseHeartbeat` | `com.shwetraj.outbox.lease` | Scheduled heartbeat that renews leases |
+| `OutboxLeaseRecoveryService` | `com.shwetraj.outbox.lease` | Recovers expired/stale leases |
+| `OutboxOpsController` | `com.shwetraj.outbox.api` | Admin ops endpoints |
+| `OutboxEventHandlerRegistry` | `com.shwetraj.outbox.handler` | Registry + startup validation |
+| `OutboxService` | `com.shwetraj.outbox.service` | Core publish/poll/requeue orchestration |
 
 ---
 

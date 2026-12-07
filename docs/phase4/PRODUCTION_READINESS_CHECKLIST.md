@@ -1,4 +1,4 @@
-# Production Readiness Checklist — FirstClub Payments & Ledger Engine
+# Production Readiness Checklist — Payments and Ledger Engine
 
 ## How to Use
 
@@ -78,7 +78,7 @@ Work through each section before promoting a build to production. Each item must
 
 - [ ] `/actuator/prometheus` endpoint accessible from Prometheus scrape host
 - [ ] Grafana datasource connected to Prometheus
-- [ ] `firstclub-phase4-ops-dashboard.json` imported and panels loading data
+- [ ] `payments-ledger-phase4-ops-dashboard.json` imported and panels loading data
 - [ ] All 21 alert rules from `alerting-rules.yml` imported (verify in Grafana Alerting → Rules)
 - [ ] `replay_active` gauge visible in Prometheus (`replay_active` metric query returns a value)
 - [ ] `outbox_stuck_age_seconds` metric visible

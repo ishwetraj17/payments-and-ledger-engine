@@ -1,6 +1,6 @@
 # 07 — Concurrency Strategy
 
-This document describes how the FirstClub membership platform manages concurrent writes
+This document describes how Payments and Ledger Engine manages concurrent writes
 to shared mutable state.  It covers every isolation level and locking strategy in use,
 explains when each is appropriate, and documents the pitfalls that the platform
 primitives are designed to prevent.
@@ -222,18 +222,18 @@ an _idempotent database operation_ that must read its inputs fresh on every call
 ## 5. Class map
 
 ```
-com.firstclub.platform.concurrency
+com.shwetraj.platform.concurrency
 ├── ConcurrencyGuard               — static helpers: OCC translation (Phase 9)
 ├── ConcurrencyConflictException   — domain exception for all conflict types → HTTP 409
 ├── BusinessLockScope              — enum registry of every named lock scope
 └── ConcurrencyGuardService        — facade (Phase 5): composes retry + serializable + catalog
 
-com.firstclub.platform.concurrency.retry
+com.shwetraj.platform.concurrency.retry
 ├── RetryJitterStrategy            — uniform random jitter: prevents thundering-herd
 ├── RetryBackoffPolicy             — immutable record: maxRetries, baseDelayMs, multiplier, jitter
 └── OptimisticRetryTemplate        — exponential-backoff retry loop for OCC exceptions
 
-com.firstclub.platform.concurrency.locking
+com.shwetraj.platform.concurrency.locking
 ├── LockingStrategy                — enum: OPTIMISTIC, DISTRIBUTED_FENCE, ADVISORY, …
 ├── LockingDecision                — record: (domainOperation, strategy, rationale)
 ├── LockingDecisionCatalog         — 7-entry authoritative strategy catalog (Spring bean)

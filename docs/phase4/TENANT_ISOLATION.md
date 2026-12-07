@@ -2,7 +2,7 @@
 
 ## Model
 
-FirstClub is a multi-tenant platform. Each tenant is identified by `merchant_id` (BIGINT).
+Payments and Ledger Engine is a multi-tenant platform. Each tenant is identified by `merchant_id` (BIGINT).
 Tenant isolation is enforced at three layers:
 1. **Application layer** — service methods accept `merchantId` and scope queries accordingly
 2. **Row-Level Security (RLS)** — PostgreSQL enforces tenant scoping at the DB layer, preventing

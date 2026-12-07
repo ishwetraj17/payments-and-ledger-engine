@@ -1,4 +1,4 @@
-# SLO / SLA Guide — FirstClub Payments & Ledger Engine
+# SLO / SLA Guide — Payments and Ledger Engine
 
 ## Definitions
 
@@ -19,8 +19,8 @@
 **Prometheus query:**
 ```promql
 1 - (
-  rate(http_server_requests_seconds_count{status=~"5..",job="firstclub",uri=~"/api/v1/payments.*"}[5m])
-  / rate(http_server_requests_seconds_count{job="firstclub",uri=~"/api/v1/payments.*"}[5m])
+  rate(http_server_requests_seconds_count{status=~"5..",job="payments-ledger",uri=~"/api/v1/payments.*"}[5m])
+  / rate(http_server_requests_seconds_count{job="payments-ledger",uri=~"/api/v1/payments.*"}[5m])
 )
 ```
 
@@ -32,7 +32,7 @@
 **Prometheus query:**
 ```promql
 histogram_quantile(0.99,
-  rate(http_server_requests_seconds_bucket{job="firstclub",uri=~"/api/v1/payments.*"}[5m])
+  rate(http_server_requests_seconds_bucket{job="payments-ledger",uri=~"/api/v1/payments.*"}[5m])
 )
 ```
 
@@ -96,8 +96,8 @@ A non-zero discrepancy count is always a P1 incident. The SLA of 99.99% accounts
 ```yaml
 # Record 1-hour and 6-hour error rate windows for burn rate calculation
 - record: job:http_5xx_rate:1h
-  expr: rate(http_server_requests_seconds_count{status=~"5..",job="firstclub"}[1h])
-         / rate(http_server_requests_seconds_count{job="firstclub"}[1h])
+  expr: rate(http_server_requests_seconds_count{status=~"5..",job="payments-ledger"}[1h])
+         / rate(http_server_requests_seconds_count{job="payments-ledger"}[1h])
 
 - alert: ErrorBudgetBurnRateCritical
   expr: job:http_5xx_rate:1h > 0.001 * 36   # 36× burn rate = 5% budget in 1h
@@ -117,7 +117,7 @@ A non-zero discrepancy count is always a P1 incident. The SLA of 99.99% accounts
 
 ## SLO Measurement Infrastructure
 
-### Grafana SLO panels (in `firstclub-phase4-ops-dashboard.json`)
+### Grafana SLO panels (in `payments-ledger-phase4-ops-dashboard.json`)
 - Panel `API 5xx Error Rate`: thresholds at 1% (warning) and 5% (critical)
 - Panel `API P99 Latency`: thresholds at 1s and 2s
 - Panel `Outbox Backlog Age`: thresholds at 60s and 300s
@@ -130,14 +130,14 @@ groups:
       - record: slo:http_availability:5m
         expr: >
           1 - (
-            rate(http_server_requests_seconds_count{status=~"5..",job="firstclub"}[5m])
-            / rate(http_server_requests_seconds_count{job="firstclub"}[5m])
+            rate(http_server_requests_seconds_count{status=~"5..",job="payments-ledger"}[5m])
+            / rate(http_server_requests_seconds_count{job="payments-ledger"}[5m])
           )
 
       - record: slo:payment_p99_latency:5m
         expr: >
           histogram_quantile(0.99,
-            rate(http_server_requests_seconds_bucket{job="firstclub",uri=~"/api/v1/payments.*"}[5m])
+            rate(http_server_requests_seconds_bucket{job="payments-ledger",uri=~"/api/v1/payments.*"}[5m])
           )
 ```
 

@@ -1,4 +1,4 @@
-# FirstClub Payment Platform — Observability Guide
+# Payments and Ledger Engine — Observability Guide
 
 > **Last updated:** 2026-05-22
 
@@ -22,7 +22,7 @@ App (Spring Boot)
 Grafana
   ├── Datasource: Prometheus (metrics)
   ├── Datasource: Tempo (traces)
-  └── Dashboards: firstclub-payments-dashboard.json
+  └── Dashboards: payments-ledger-payments-dashboard.json
 ```
 
 ---
@@ -135,18 +135,18 @@ Every log line emitted during an active HTTP request contains:
 ### Finding traces
 
 1. Open Grafana → Explore → Tempo datasource
-2. Search by `service.name=firstclub` or by `payment.intent_id=<ID>`
+2. Search by `service.name=payments-ledger` or by `payment.intent_id=<ID>`
 3. Click any trace to see full span tree with attributes
 
 ---
 
 ## Dashboards
 
-### Payment Health Dashboard (`firstclub-payments-dashboard.json`)
+### Payment Health Dashboard (`payments-ledger-payments-dashboard.json`)
 
 | Panel | Query |
 |-------|-------|
-| API Request Rate | `rate(http_server_requests_seconds_count{job="firstclub"}[1m])` |
+| API Request Rate | `rate(http_server_requests_seconds_count{job="payments-ledger"}[1m])` |
 | API P99 Latency | `histogram_quantile(0.99, rate(http_server_requests_seconds_bucket[5m])) * 1000` |
 | Payment Confirm Error % | `rate(...{status=~"5.."}[1m]) / rate(...[1m]) * 100` |
 | UNKNOWN Recovery Rate | `rate(payment.unknown.recovery.resolved.total[5m])` |
@@ -197,7 +197,7 @@ sum by (outcome) (rate(gateway_simulation_outcomes_total[5m]))
 increase(dunning_gateway_cb_calls_total{to_state="OPEN"}[1h])
 
 # Top 5 slowest endpoints (P99)
-topk(5, histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job="firstclub"}[5m])))
+topk(5, histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job="payments-ledger"}[5m])))
 
 # UNKNOWN payment resolution rate
 rate(payment_unknown_recovery_resolved_total[5m])

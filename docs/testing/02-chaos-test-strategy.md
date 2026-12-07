@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Chaos Test Strategy validates FirstClub's resilience under real-world failure conditions, proving the system degrades gracefully and recovers predictably when infrastructure, dependencies, or internal components fail.
+The Chaos Test Strategy validates Payments and Ledger Engine's resilience under real-world failure conditions, proving the system degrades gracefully and recovers predictably when infrastructure, dependencies, or internal components fail.
 
 ## Chaos Engineering Philosophy
 
@@ -17,7 +17,7 @@ The Chaos Test Strategy validates FirstClub's resilience under real-world failur
 ## Chaos Test Scenarios
 
 ### 1. RedisFailureChaosIT - Cache Layer Disruption
-**Location**: `src/test/java/com/firstclub/chaos/elite/RedisFailureChaosIT.java`
+**Location**: `src/test/java/com/shwetraj/chaos/elite/RedisFailureChaosIT.java`
 
 **Failure Modes Simulated**:
 - Connection timeout during cache operations
@@ -44,7 +44,7 @@ The Chaos Test Strategy validates FirstClub's resilience under real-world failur
 **Success Criteria**: Operations succeed at 80%+ rate during Redis outage, with full recovery within 30 seconds of cache restoration.
 
 ### 2. OutboxRecoveryChaosIT - Event Processing Resilience
-**Location**: `src/test/java/com/firstclub/chaos/elite/OutboxRecoveryChaosIT.java`
+**Location**: `src/test/java/com/shwetraj/chaos/elite/OutboxRecoveryChaosIT.java`
 
 **Failure Modes Simulated**:
 - Processor crashes mid-processing (orphaned leases)
@@ -71,7 +71,7 @@ The Chaos Test Strategy validates FirstClub's resilience under real-world failur
 **Success Criteria**: Zero event loss, bounded recovery time (<2 minutes), and automatic poison message isolation.
 
 ### 3. RollbackCheckpointIT - Transactional Consistency Under Failure
-**Location**: `src/test/java/com/firstclub/chaos/elite/RollbackCheckpointIT.java`
+**Location**: `src/test/java/com/shwetraj/chaos/elite/RollbackCheckpointIT.java`
 
 **Failure Modes Simulated**:
 - Transaction rollback after checkpoint creation
@@ -98,7 +98,7 @@ The Chaos Test Strategy validates FirstClub's resilience under real-world failur
 **Success Criteria**: All checkpoints reflect actual committed state; no phantom or partial checkpoints survive rollbacks.
 
 ### 4. UnknownGatewayOutcomeIT - Payment Uncertainty Resolution
-**Location**: `src/test/java/com/firstclub/chaos/elite/UnknownGatewayOutcomeIT.java`
+**Location**: `src/test/java/com/shwetraj/chaos/elite/UnknownGatewayOutcomeIT.java`
 
 **Failure Modes Simulated**:
 - Gateway timeout during payment processing (no response)

@@ -1,6 +1,6 @@
 # Billing Engine V2
 
-Phase 8 of the membership platform introduces proper billing artifact management:
+The optional billing workload includes billing artifact management:
 sequential merchant-scoped invoice numbering, a full discount system with redemption
 tracking, and granular invoice total breakdown columns.
 

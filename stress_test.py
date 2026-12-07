@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-FirstClub Membership Program - ENTERPRISE STRESS TESTING SUITE
+Payments and Ledger Engine - ENTERPRISE STRESS TESTING SUITE
 =============================================================
 Ultra-comprehensive stress testing framework with 5000+ API tests, 
 enterprise-grade scenarios, and maximum performance validation.
@@ -1476,7 +1476,7 @@ class StressTestSuite:
         """Run the ENTERPRISE stress test suite for maximum performance validation"""
         self.start_time = time.time()
         
-        print("🚀 FirstClub Membership Program - ENTERPRISE STRESS TESTING SUITE")
+        print("🚀 Payments and Ledger Engine - ENTERPRISE STRESS TESTING SUITE")
         print("=" * 120)
         print(f"🎯 Target: 5000+ enterprise stress API calls with {self.num_users_to_create} users")
         print(f"⚡ Enhanced stress scenarios: Lifecycle management, performance testing, race conditions, enhanced memory pressure")

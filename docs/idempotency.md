@@ -2,7 +2,7 @@
 
 ## Overview
 
-The membership platform implements an idempotency layer for all money-moving and
+The payments engine implements an idempotency layer for money-moving and
 state-changing endpoints. Clients that experience network failures or timeouts
 can safely retry a request using the same `Idempotency-Key` header; the server
 will return the original response without executing the operation a second time.

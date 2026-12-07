@@ -1,14 +1,18 @@
 # Bounded Contexts
 
-Each module in the FirstClub platform owns a clear **bounded context**: a set of entities it is solely responsible for writing, reading, and enforcing invariants on. Cross-context reads happen through service interfaces. No module bypasses another module's repository layer.
+The repository is a single Maven module and Spring Boot modular monolith. Its
+packages group related responsibilities, but boundaries are logical rather
+than independently enforced: service interfaces are common, and some flows
+still access repositories across domains. The engine's core path is payments,
+ledger, and reconciliation; membership is retained as a legacy/sample domain.
 
 ---
 
-## 1. Membership
+## 1. Legacy Membership
 
 | Field | Value |
 |---|---|
-| **Purpose** | Define the tier hierarchy and plan catalog for V1 (Silver/Gold/Platinum) |
+| **Purpose** | Preserve the earlier tier and plan subscription workload (V1) |
 | **Core entities** | `MembershipTier`, `MembershipPlan` |
 | **Write responsibilities** | Create/update tiers and plans with pricing and benefit metadata |
 | **Read responsibilities** | Serve plan catalog to subscription creation flow |

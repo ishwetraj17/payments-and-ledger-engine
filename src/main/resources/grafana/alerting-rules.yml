@@ -1,5 +1,5 @@
 ---
-# FirstClub Payments & Ledger Engine — Prometheus Alerting Rules
+# Payments and Ledger Engine — Prometheus Alerting Rules
 # Load with: --rule.files=alerting-rules.yml (Prometheus) or import to Grafana Alerting
 #
 # All thresholds are tuned for a single-node staging/production deployment handling
@@ -30,7 +30,7 @@ groups:
             The oldest NEW outbox event has been waiting {{ $value | humanizeDuration }}.
             This indicates the outbox poller is stopped or severely blocked.
             Check: OutboxPoller logs, DB connectivity, KAFKA_ONLY mode flag.
-          runbook_url: "https://wiki/firstclub/outbox-runbook#stuck-events"
+          runbook_url: "https://wiki/payments-ledger/outbox-runbook#stuck-events"
 
       - alert: OutboxBacklogAgeWarning
         expr: outbox_stuck_age_seconds > 60
@@ -80,7 +80,7 @@ groups:
             {{ $value }} replay execution(s) failed in the last hour.
             Check EventReplayService logs for the execution ID and error.
             Operators may need to re-run from last_cursor after fixing the root cause.
-          runbook_url: "https://wiki/firstclub/replay-runbook#failed-execution"
+          runbook_url: "https://wiki/payments-ledger/replay-runbook#failed-execution"
 
       - alert: ReplayStuckExecutionRecovered
         expr: increase(replay_stuck_recovered_total[1h]) >= 1
@@ -227,7 +227,7 @@ groups:
     rules:
 
       - alert: ApiP99LatencyHigh
-        expr: histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job="firstclub"}[5m])) > 2
+        expr: histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job="payments-ledger"}[5m])) > 2
         for: 5m
         labels:
           severity: warning
@@ -237,7 +237,7 @@ groups:
           description: "P99 API response time exceeds 2s SLO for 5 minutes."
 
       - alert: ApiErrorRateHigh
-        expr: rate(http_server_requests_seconds_count{status=~"5..",job="firstclub"}[5m]) / rate(http_server_requests_seconds_count{job="firstclub"}[5m]) * 100 > 1
+        expr: rate(http_server_requests_seconds_count{status=~"5..",job="payments-ledger"}[5m]) / rate(http_server_requests_seconds_count{job="payments-ledger"}[5m]) * 100 > 1
         for: 5m
         labels:
           severity: warning
@@ -247,7 +247,7 @@ groups:
           description: "Error rate exceeds 1% SLO. Check application logs immediately."
 
       - alert: ApiErrorRateCritical
-        expr: rate(http_server_requests_seconds_count{status=~"5..",job="firstclub"}[5m]) / rate(http_server_requests_seconds_count{job="firstclub"}[5m]) * 100 > 5
+        expr: rate(http_server_requests_seconds_count{status=~"5..",job="payments-ledger"}[5m]) / rate(http_server_requests_seconds_count{job="payments-ledger"}[5m]) * 100 > 5
         for: 2m
         labels:
           severity: critical

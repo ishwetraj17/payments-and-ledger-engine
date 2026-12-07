@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This document outlines how the FirstClub membership system scales from the current testing baseline to production-grade 500,000 transactions per second (TPS) while maintaining the reliability and consistency proven by Phase 24 elite testing.
+This document outlines how the Payments and Ledger Engine membership system scales from the current testing baseline to production-grade 500,000 transactions per second (TPS) while maintaining the reliability and consistency proven by Phase 24 elite testing.
 
 ## Current State vs Target Scale
 

@@ -1,6 +1,6 @@
 # Ops Runbook
 
-Operational reference for the FirstClub Membership Platform. Use this document during incidents and routine operations.
+Operational reference for the Payments and Ledger Engine Membership Platform. Use this document during incidents and routine operations.
 
 ---
 

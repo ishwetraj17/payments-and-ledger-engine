@@ -5,7 +5,7 @@
 The billing module handles all money-related lifecycle events for memberships: invoice creation, proration when plans change mid-cycle, credit-note management, and payment-to-subscription reconciliation.
 
 ```
-com.firstclub.billing
+com.shwetraj.billing
 ├── dto/           — API-facing data transfer objects
 ├── entity/        — JPA entities (Invoice, InvoiceLine, CreditNote)
 ├── model/         — Enums (InvoiceStatus)

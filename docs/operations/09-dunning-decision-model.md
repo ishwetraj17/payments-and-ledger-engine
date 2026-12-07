@@ -143,22 +143,22 @@ Two partial indexes are added for operational queries:
 ## Component Map
 
 ```
-com.firstclub.dunning.classification
+com.shwetraj.dunning.classification
 ├── FailureCategory               (enum — 12 categories)
 └── FailureCodeClassifier         (@Component — normalise + lookup)
 
-com.firstclub.dunning.strategy
+com.shwetraj.dunning.strategy
 ├── DunningStrategyService        (interface)
 ├── DunningStrategyServiceImpl    (@Service — 4-rule decision logic)
 └── BackupPaymentMethodSelector   (@Component — backup PM lookup)
 
-com.firstclub.dunning
+com.shwetraj.dunning
 ├── DunningDecision               (enum — RETRY, RETRY_WITH_BACKUP, STOP, EXHAUSTED)
 └── DunningDecisionAuditService   (@Service — stamps decision fields on attempt)
 
-com.firstclub.dunning.port
+com.shwetraj.dunning.port
 └── PaymentGatewayPort            (interface — ChargeResult added; chargeWithCode() added)
 
-com.firstclub.dunning.controller
+com.shwetraj.dunning.controller
 └── DunningAttemptController      (new — POST /force-retry)
 ```

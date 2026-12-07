@@ -98,7 +98,7 @@ This allows the webhook recipient to continue the same distributed trace, enabli
 
 1. Open Grafana at http://localhost:3000
 2. Navigate to **Explore** → select the **Tempo** data source
-3. Search by `TraceID` (copied from application logs) or by service name `firstclub-payments`
+3. Search by `TraceID` (copied from application logs) or by service name `payments-ledger-payments`
 4. Click any span to see attributes (`intent.id`, `merchant.id`, `gateway.name`, etc.)
 
 ### Finding Trace IDs in Logs

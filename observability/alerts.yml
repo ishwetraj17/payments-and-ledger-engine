@@ -1,5 +1,5 @@
 groups:
-  - name: firstclub.payments.slo
+  - name: payments-ledger.payments.slo
     interval: 30s
     rules:
 
@@ -7,13 +7,13 @@ groups:
       - alert: PaymentConfirmErrorRateHigh
         expr: |
           rate(http_server_requests_seconds_count{
-            job="firstclub",
+            job="payments-ledger",
             uri=~".*/payments/.*/confirm",
             status=~"5.."
           }[5m])
           /
           rate(http_server_requests_seconds_count{
-            job="firstclub",
+            job="payments-ledger",
             uri=~".*/payments/.*/confirm"
           }[5m]) > 0.05
         for: 2m
@@ -28,7 +28,7 @@ groups:
         expr: |
           histogram_quantile(0.99,
             rate(http_server_requests_seconds_bucket{
-              job="firstclub",
+              job="payments-ledger",
               uri=~".*/payments/.*/confirm"
             }[5m])
           ) > 3
@@ -40,7 +40,7 @@ groups:
           summary: "Payment confirm P99 latency exceeds 3s SLO"
           description: "P99 latency is {{ $value | humanizeDuration }} (threshold: 3s)"
 
-  - name: firstclub.gateway.circuit_breakers
+  - name: payments-ledger.gateway.circuit_breakers
     interval: 15s
     rules:
 
@@ -74,7 +74,7 @@ groups:
           summary: "Gateway timeout rate exceeds 15%"
           description: "{{ $value | humanizePercentage }} of gateway calls are timing out"
 
-  - name: firstclub.outbox.durability
+  - name: payments-ledger.outbox.durability
     interval: 30s
     rules:
 
@@ -100,7 +100,7 @@ groups:
           summary: "Outbox DLQ growing rapidly"
           description: "{{ $value }} events moved to DLQ in the last 15 minutes"
 
-  - name: firstclub.webhook.integrity
+  - name: payments-ledger.webhook.integrity
     interval: 30s
     rules:
 
@@ -128,7 +128,7 @@ groups:
           summary: "Webhook replay attack detected"
           description: "{{ $value }} stale webhook requests per second (freshness window exceeded)"
 
-  - name: firstclub.infrastructure
+  - name: payments-ledger.infrastructure
     interval: 30s
     rules:
 
@@ -167,7 +167,7 @@ groups:
           summary: "UNKNOWN payment outcomes not being resolved"
           description: "Reconciliation scheduler may be stuck — UNKNOWN attempts are accumulating"
 
-  - name: firstclub.risk
+  - name: payments-ledger.risk
     interval: 60s
     rules:
 
@@ -184,7 +184,7 @@ groups:
           summary: "Risk block rate spike (>30%)"
           description: "{{ $value | humanizePercentage }} of risk decisions are BLOCK — possible fraud wave or model misconfiguration"
 
-  - name: firstclub.chaos
+  - name: payments-ledger.chaos
     interval: 30s
     rules:
 
@@ -200,7 +200,7 @@ groups:
           description: "Failure injection is currently firing — this is expected during chaos tests"
 
   # ── Webhook DLQ ─────────────────────────────────────────────────────────────
-  - name: firstclub.webhook.dlq
+  - name: payments-ledger.webhook.dlq
     interval: 60s
     rules:
 
@@ -227,7 +227,7 @@ groups:
           description: "{{ $value }} entries have been poisoned in the last 15 minutes — manual intervention required"
 
   # ── Outbox stuck events ──────────────────────────────────────────────────────
-  - name: firstclub.outbox.stuck
+  - name: payments-ledger.outbox.stuck
     interval: 60s
     rules:
 
@@ -254,7 +254,7 @@ groups:
           description: "Oldest NEW outbox event is {{ $value | humanizeDuration }} old — outbox poller may be down"
 
   # ── Dunning ──────────────────────────────────────────────────────────────────
-  - name: firstclub.dunning
+  - name: payments-ledger.dunning
     interval: 60s
     rules:
 
@@ -270,7 +270,7 @@ groups:
           description: "{{ $value }} invoices in dunning queue — check dunning scheduler and gateway health"
 
   # ── Reconciliation drift ─────────────────────────────────────────────────────
-  - name: firstclub.reconciliation
+  - name: payments-ledger.reconciliation
     interval: 120s
     rules:
 
@@ -297,7 +297,7 @@ groups:
           description: "Last reconciliation run was {{ $value | humanizeDuration }} ago"
 
   # ── Secrets rotation ─────────────────────────────────────────────────────────
-  - name: firstclub.secrets
+  - name: payments-ledger.secrets
     interval: 3600s
     rules:
 
@@ -313,7 +313,7 @@ groups:
           description: "One or more credentials lack an ACTIVE version — rotation may have failed mid-flight"
 
   # ── Audit chain integrity ────────────────────────────────────────────────────
-  - name: firstclub.audit.integrity
+  - name: payments-ledger.audit.integrity
     interval: 300s
     rules:
 
@@ -329,7 +329,7 @@ groups:
           description: "{{ $value }} audit entries have failed hash-chain verification — possible data tampering"
 
   # ── DLQ age alerting ─────────────────────────────────────────────────────────
-  - name: firstclub.dlq.age
+  - name: payments-ledger.dlq.age
     interval: 60s
     rules:
 

@@ -29,11 +29,11 @@ Prometheus alerts fire when:
 
 ```bash
 # Summary by failure class (both queues)
-curl "https://api.firstclub.io/api/v2/admin/dlq/summary" \
+curl "https://api.payments-ledger.io/api/v2/admin/dlq/summary" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 
 # All entries older than 6h
-curl "https://api.firstclub.io/api/v2/admin/dlq/outbox/old?olderThanHours=6" \
+curl "https://api.payments-ledger.io/api/v2/admin/dlq/outbox/old?olderThanHours=6" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
@@ -43,11 +43,11 @@ For TRANSIENT failures after the downstream recovers:
 
 ```bash
 # Dry run first
-curl -X POST "https://api.firstclub.io/api/v2/admin/dlq/bulk-replay?failureClass=TRANSIENT&dryRun=true" \
+curl -X POST "https://api.payments-ledger.io/api/v2/admin/dlq/bulk-replay?failureClass=TRANSIENT&dryRun=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 
 # Execute (limit 200 per call to avoid overwhelming downstream)
-curl -X POST "https://api.firstclub.io/api/v2/admin/dlq/bulk-replay?failureClass=TRANSIENT&limit=200" \
+curl -X POST "https://api.payments-ledger.io/api/v2/admin/dlq/bulk-replay?failureClass=TRANSIENT&limit=200" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
@@ -59,11 +59,11 @@ For PERMANENT or BUSINESS_REJECTED entries after fixing the root cause:
 
 ```bash
 # Replay one outbox DLQ entry
-curl -X POST "https://api.firstclub.io/api/v2/admin/dlq/outbox/789/replay" \
+curl -X POST "https://api.payments-ledger.io/api/v2/admin/dlq/outbox/789/replay" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 
 # Replay one webhook DLQ entry
-curl -X POST "https://api.firstclub.io/api/v2/admin/dlq/webhook/456/replay" \
+curl -X POST "https://api.payments-ledger.io/api/v2/admin/dlq/webhook/456/replay" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
@@ -72,9 +72,9 @@ curl -X POST "https://api.firstclub.io/api/v2/admin/dlq/webhook/456/replay" \
 For entries that cannot and should not be replayed:
 
 ```bash
-curl -X POST "https://api.firstclub.io/api/v2/admin/dlq/outbox/789/discard" \
+curl -X POST "https://api.payments-ledger.io/api/v2/admin/dlq/outbox/789/discard" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
-curl -X POST "https://api.firstclub.io/api/v2/admin/dlq/webhook/456/discard" \
+curl -X POST "https://api.payments-ledger.io/api/v2/admin/dlq/webhook/456/discard" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
@@ -94,7 +94,7 @@ dlq_oldest_outbox_event_age_seconds
 dlq_oldest_webhook_event_age_seconds
 ```
 
-Grafana dashboard: `firstclub-dlq-operations`.
+Grafana dashboard: `payments-ledger-dlq-operations`.
 
 ## Rollback after accidental replay
 

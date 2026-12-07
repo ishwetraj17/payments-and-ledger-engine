@@ -2,9 +2,15 @@
 
 ## What Is This Platform?
 
-FirstClub is a **multi-tenant subscription billing and membership management platform** built for the Indian market.  
-It manages the full lifecycle from a customer subscribing to a plan → invoice generation → payment → revenue recognition → reconciliation → financial reporting.  
-The system is a **production-shaped modular monolith** written in Java 17 / Spring Boot 3.4.3, backed by PostgreSQL.
+Payments and Ledger Engine is a **showcase payment orchestration and ledger
+engine** built as a single Spring Boot modular monolith. Its primary flow is
+merchant-scoped payment intent → simulated gateway attempt → financial posting
+→ reconciliation. Subscription billing is a supported sample workload rather
+than the core product identity.
+
+The project is written in Java 17 / Spring Boot 3.4.3 and uses PostgreSQL as
+the persistent source of truth. The gateway is simulated; the system does not
+process real payments and is not production-ready.
 
 ---
 
@@ -12,10 +18,10 @@ The system is a **production-shaped modular monolith** written in Java 17 / Spri
 
 | Actor | Role |
 |---|---|
-| **Merchant** | Business entity that creates plans, manages customers, and receives subscription revenue |
-| **Customer** | End user who takes a subscription and makes payments |
+| **Merchant** | Tenant that creates payment intents and manages customers |
+| **Customer** | End user associated with a merchant and its payment intents |
 | **Admin / Operator** | Internal team member who reviews risk, repairs mismatches, runs reconciliation |
-| **External Gateway** | Simulated payment processor that raises webhook callbacks on payment events |
+| **Gateway simulator** | Synthetic provider boundary used to exercise payment attempts and failure handling |
 
 ---
 
@@ -56,7 +62,7 @@ The system is a **production-shaped modular monolith** written in Java 17 / Spri
 All 16 modules reside in a single deployable JAR. Each module owns its entities, repositories, services, and controllers. Inter-module calls go through service interfaces, not REST calls.
 
 ```
-com.firstclub.membership/
+com.shwetraj.membership/
 ├── membership/       (V1 tier plans)
 ├── merchant/         (multi-tenant root)
 ├── customer/         (PII, encrypted fields)

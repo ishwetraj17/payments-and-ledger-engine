@@ -2,7 +2,7 @@
 
 ## Overview
 
-Phase 19 introduces **merchant API keys**, **access scopes**, and **sandbox/live mode management**. Together these form the foundation for merchants to consume the FirstClub platform programmatically, with clear data isolation between test (sandbox) and production (live) environments.
+Phase 19 introduces **merchant API keys**, **access scopes**, and **sandbox/live mode management**. Together these form the foundation for merchants to consume the Payments and Ledger Engine platform programmatically, with clear data isolation between test (sandbox) and production (live) environments.
 
 ---
 
@@ -214,7 +214,7 @@ CREATE TABLE merchant_modes (
 ## Package Structure
 
 ```
-com.firstclub.merchant.auth/
+com.shwetraj.merchant.auth/
 ├── ApiKeyAuthenticator.java        ← authentication foundation
 ├── ApiScope.java                   ← scope constants
 ├── controller/

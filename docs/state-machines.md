@@ -1,7 +1,7 @@
 # State Machines
 
 This document describes all statuses and allowed transitions for the three
-state-machine-enforced entities in the FirstClub platform.  
+state-machine-enforced entities in the Payments and Ledger Engine platform.
 The transitions are validated at runtime by `StateMachineValidator`; any illegal
 move throws a `MembershipException` (HTTP 400, error code `INVALID_STATUS_TRANSITION`).
 
@@ -90,7 +90,7 @@ terminal state; FAILED allows a single retry path.
 ## Enforcement
 
 All transitions are enforced by
-`com.firstclub.platform.statemachine.StateMachineValidator`.
+`com.shwetraj.platform.statemachine.StateMachineValidator`.
 
 ```java
 // Throws MembershipException(INVALID_STATUS_TRANSITION, 400) on illegal move

@@ -44,7 +44,7 @@ Velocity limits are configurable per merchant via `RiskProfile`. Default thresho
 
 A `VelocityRecord` row is inserted for each payment attempt. The checker counts records in the time window.
 
-**Note:** With Redis deployed, velocity counters will use `{env}:firstclub:rl:payconfirm:{merchantId}:{customerId}` sliding window counters instead of DB queries.
+**Note:** With Redis deployed, velocity counters will use `{env}:payments-ledger:rl:payconfirm:{merchantId}:{customerId}` sliding window counters instead of DB queries.
 
 ---
 
@@ -59,7 +59,7 @@ POST /api/v1/risk/block-ip
 {
   "ip": "192.168.1.100",
   "reason": "Fraudulent payment attempts",
-  "addedBy": "operator@firstclub.com"
+  "addedBy": "operator@example.com"
 }
 ```
 

@@ -1,4 +1,4 @@
-# Staging Test Plan — FirstClub Membership Platform
+# Staging Test Plan — Payments and Ledger Engine Membership Platform
 
 > **Step 6 — Staging Validation**
 > This plan is the authoritative pre-release staging checklist.
@@ -274,7 +274,7 @@
 curl --version && jq --version && openssl version
 
 # Required environment variables (no defaults for secrets)
-export BASE_URL="https://staging.firstclub.example.com"
+export BASE_URL="https://staging.payments-ledger.example.com"
 export ADMIN_USER="admin"
 export ADMIN_PASS="<your-staging-admin-password>"
 export WEBHOOK_SECRET="<your-staging-WEBHOOK_SECRET>"

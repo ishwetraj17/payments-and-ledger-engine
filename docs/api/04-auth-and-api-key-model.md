@@ -1,6 +1,6 @@
 # Auth and API Key Model
 
-This document describes how authentication, authorization, and API key management work in the FirstClub platform.
+This document describes how authentication, authorization, and API key management work in the Payments and Ledger Engine platform.
 
 ---
 
@@ -139,8 +139,8 @@ DELETE /api/v1/merchants/{merchantId}/api-keys/{keyId}
 |---|---|---|
 | `MERCHANT` | Merchant server / portal user | Can manage their own subscriptions, invoices, payments, refunds, webhooks |
 | `CUSTOMER` | End customer | Can view their own subscription status; cannot write |
-| `OPERATOR` | Internal FirstClub ops engineer | Can access admin endpoints, trigger jobs, view all merchants |
-| `ADMIN` | Internal FirstClub admin | Full access including financial repair actions and user management |
+| `OPERATOR` | Internal Payments and Ledger Engine ops engineer | Can access admin endpoints, trigger jobs, view all merchants |
+| `ADMIN` | Internal Payments and Ledger Engine admin | Full access including financial repair actions and user management |
 
 ### Role Hierarchy
 
@@ -186,9 +186,9 @@ API keys are rate-limited independently. Current limits:
 
 **Redis keys for rate limiting (planned):**
 ```
-{env}:firstclub:rl:apikey:{merchantId}:{keyPrefix}:second
-{env}:firstclub:rl:apikey:{merchantId}:{keyPrefix}:minute
-{env}:firstclub:rl:apikey:{merchantId}:{keyPrefix}:day
+{env}:payments-ledger:rl:apikey:{merchantId}:{keyPrefix}:second
+{env}:payments-ledger:rl:apikey:{merchantId}:{keyPrefix}:minute
+{env}:payments-ledger:rl:apikey:{merchantId}:{keyPrefix}:day
 ```
 
 Today, rate limiting is enforced at the application layer using a sliding window algorithm.

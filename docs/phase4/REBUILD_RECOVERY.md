@@ -28,7 +28,7 @@ merchant_revenue
 ## Step 1: Start a rebuild
 
 ```bash
-curl -X POST "https://api.firstclub.io/api/v2/admin/projections/rebuild" \
+curl -X POST "https://api.payments-ledger.io/api/v2/admin/projections/rebuild" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"projectionName": "ledger_balance"}'
@@ -44,7 +44,7 @@ Response:
 During rebuild, the API adds `X-Projection-Rebuilding: true` to all responses.
 
 ```bash
-curl "https://api.firstclub.io/api/v2/admin/projections/rebuild/17" \
+curl "https://api.payments-ledger.io/api/v2/admin/projections/rebuild/17" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
@@ -53,7 +53,7 @@ Status lifecycle: `PENDING` → `BUILDING` → `DONE` | `FAILED`
 ## Step 3: Check staleness
 
 ```bash
-curl "https://api.firstclub.io/api/v2/admin/projections/lag" \
+curl "https://api.payments-ledger.io/api/v2/admin/projections/lag" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
@@ -73,7 +73,7 @@ If a rebuild fails (`status=FAILED`):
 
 ```bash
 # List recent rebuild executions for a projection
-curl "https://api.firstclub.io/api/v2/admin/projections/rebuild/list?projection=ledger_balance" \
+curl "https://api.payments-ledger.io/api/v2/admin/projections/rebuild/list?projection=ledger_balance" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 

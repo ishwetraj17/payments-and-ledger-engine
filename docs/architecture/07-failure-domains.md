@@ -84,10 +84,10 @@ This document maps what fails under specific infrastructure or application-level
 - Second delivery: hits dedup layer
 
 **What prevents double-money (Phase 6 — two-tier dedup):**
-- **Tier 1 — Redis fast path:** `SET NX EX 3600` on `{env}:firstclub:dedup:webhook:{provider}:{eventId}`.
+- **Tier 1 — Redis fast path:** `SET NX EX 3600` on `{env}:payments-ledger:dedup:webhook:{provider}:{eventId}`.
   Returns DUPLICATE in < 1 ms without touching the DB.
 - **Tier 1 fallback — payload hash:** If `eventId` is absent, SHA-256 of raw payload is checked
-  against `{env}:firstclub:dedup:webhookfp:{provider}:{hash}` (TTL 300 s).
+  against `{env}:payments-ledger:dedup:webhookfp:{provider}:{hash}` (TTL 300 s).
 - **Tier 2 — DB authoritative check:** `webhook_events.event_id` UNIQUE constraint and
   `processed = true` flag catch duplicates even after Redis failover.
 - **Business-effect dedup:** `business_effect_fingerprints` UNIQUE(effect_type, fingerprint) ensures

@@ -1,4 +1,4 @@
-# FirstClub Payment Platform — Chaos Testing Guide
+# Payments and Ledger Engine — Chaos Testing Guide
 
 > **Last updated:** 2026-05-22  
 > **Profile requirement:** Chaos tests require `sandbox` or `dev` profile. They are structurally disabled in `prod` and `staging`.

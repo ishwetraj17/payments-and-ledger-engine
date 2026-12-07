@@ -209,7 +209,7 @@ Phase 4 (Sharding)
 ## Phase 19 Evidence: Measured Failure Isolation
 
 The following failure modes were tested in
-`src/test/java/com/firstclub/performance/Phase19FailureInjectionTest.java`.
+`src/test/java/com/shwetraj/performance/Phase19FailureInjectionTest.java`.
 Each scenario is a pure-unit Mockito test (no Postgres or Redis required).
 
 | # | Failure scenario | Guard | Observed behaviour |

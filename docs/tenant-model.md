@@ -147,7 +147,7 @@ and independent of migration ordering.
 ## Package Layout
 
 ```
-com.firstclub.merchant/
+com.shwetraj.merchant/
 ├── controller/
 │   ├── MerchantAdminController.java       # /api/v2/admin/merchants
 │   └── MerchantUserAdminController.java   # /api/v2/admin/merchants/{id}/users

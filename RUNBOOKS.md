@@ -1,4 +1,4 @@
-# FirstClub Payment Platform — Runbooks
+# Payments and Ledger Engine — Runbooks
 
 > **Audience:** On-call engineers  
 > **Last updated:** 2026-05-22
@@ -32,7 +32,7 @@
 curl -s 'http://prometheus:9090/api/v1/query?query=rate(http_server_requests_seconds_count{uri=~".*/confirm",status=~"5.."}[5m])' | jq .
 
 # Check application logs
-journalctl -u firstclub --since "5 minutes ago" | grep "ERROR\|CRITICAL"
+journalctl -u payments-ledger --since "5 minutes ago" | grep "ERROR\|CRITICAL"
 
 # Check DB pool saturation
 curl -s http://app:8080/actuator/metrics/hikaricp.connections.active | jq .
@@ -51,7 +51,7 @@ curl -s http://app:8080/actuator/metrics/hikaricp.connections.active | jq .
 
 ```bash
 # Rolling restart (does not lose in-flight payments — outbox ensures durability)
-systemctl restart firstclub
+systemctl restart payments-ledger
 
 # Force UNKNOWN payment reconciliation
 curl -X POST http://app:8080/actuator/env -H 'Content-Type: application/json' \
@@ -79,7 +79,7 @@ curl -s 'http://prometheus:9090/api/v1/query?query=dunning_gateway_cb_calls_tota
 curl -s 'http://prometheus:9090/api/v1/query?query=rate(gateway_simulation_outcomes_total{outcome="FAILED"}[5m])' | jq .
 
 # Check CB state via app logs
-grep "CIRCUIT_BREAKER\|CB.*OPEN\|from_state.*OPEN" /var/log/firstclub/app.log | tail -20
+grep "CIRCUIT_BREAKER\|CB.*OPEN\|from_state.*OPEN" /var/log/payments-ledger/app.log | tail -20
 ```
 
 ### Recovery
@@ -91,7 +91,7 @@ grep "CIRCUIT_BREAKER\|CB.*OPEN\|from_state.*OPEN" /var/log/firstclub/app.log | 
 ```bash
 # Check if the gateway itself is healthy by querying status
 # If gateway is healthy, clear CB state by restarting the dunning service
-systemctl restart firstclub-dunning
+systemctl restart payments-ledger-dunning
 
 # If gateway is down, activate degraded mode
 curl -X POST http://app:8080/internal/chaos/activate/GATEWAY_FAILURE
@@ -122,14 +122,14 @@ psql -c "SELECT status, COUNT(*) FROM outbox_events WHERE status IN ('NEW','PROC
 psql -c "SELECT id, event_type, processing_owner, processing_started_at FROM outbox_events WHERE status='PROCESSING' AND lease_expires_at < NOW();"
 
 # Check outbox scheduler logs
-grep "OutboxPoller\|OUTBOX\|backlog" /var/log/firstclub/app.log | tail -30
+grep "OutboxPoller\|OUTBOX\|backlog" /var/log/payments-ledger/app.log | tail -30
 ```
 
 ### Recovery
 
 ```bash
 # If poller thread is stuck, restart the application
-systemctl restart firstclub
+systemctl restart payments-ledger
 
 # If there are stale PROCESSING events with expired leases, force reset them
 psql -c "UPDATE outbox_events SET status='NEW', processing_started_at=NULL, processing_owner=NULL, lease_expires_at=NULL WHERE status='PROCESSING' AND lease_expires_at < NOW();"
@@ -162,7 +162,7 @@ NEW_SECRET=$(openssl rand -hex 32)
 
 # Update the application (rolling restart safe — outbox durability preserves events)
 export WEBHOOK_SECRET=$NEW_SECRET
-systemctl restart firstclub
+systemctl restart payments-ledger
 
 # Update the webhook secret in the payment gateway provider console
 # (Stripe: Dashboard > Developers > Webhooks > Edit endpoint > Signing secret)
@@ -214,7 +214,7 @@ psql -c "SELECT COUNT(*) FROM payment_attempts WHERE status='UNKNOWN';"
 curl -s 'http://prometheus:9090/api/v1/query?query=payment_unknown_recovery_resolved_total' | jq .
 
 # Check for reconciliation errors
-grep "RECONCILE\|UNKNOWN.*recovery\|PaymentOutcomeReconciler" /var/log/firstclub/app.log | grep "ERROR" | tail -10
+grep "RECONCILE\|UNKNOWN.*recovery\|PaymentOutcomeReconciler" /var/log/payments-ledger/app.log | grep "ERROR" | tail -10
 ```
 
 ### Force reconciliation run
@@ -222,7 +222,7 @@ grep "RECONCILE\|UNKNOWN.*recovery\|PaymentOutcomeReconciler" /var/log/firstclub
 ```bash
 # If the scheduler is behind, it will catch up automatically.
 # If errors are accumulating, restart to clear any stuck threads:
-systemctl restart firstclub
+systemctl restart payments-ledger
 ```
 
 ### Manual resolution (last resort)

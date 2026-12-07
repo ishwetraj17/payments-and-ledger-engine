@@ -1,4 +1,4 @@
-# Scaling Guide — FirstClub Payments & Ledger Engine
+# Scaling Guide — Payments and Ledger Engine
 
 ## Current Baseline
 

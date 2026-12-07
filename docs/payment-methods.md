@@ -225,7 +225,7 @@ POST .../{paymentMethodId}/mandates/{mandateId}/revoke
 ## Implementation Notes
 
 - **Flyway migration:** `V19__payment_methods_and_mandates.sql`
-- **Package:** `com.firstclub.payments.*` (extends existing payments package)
+- **Package:** `com.shwetraj.payments.*` (extends existing payments package)
 - **MapStruct mappers:** `PaymentMethodMapper`, `PaymentMethodMandateMapper`
 - **No PAN fields:** the `PaymentMethodCreateRequestDTO` intentionally has no card number field — this is enforced by the absence of such a field, not by validation alone.
 - **Idempotency for `setDefault`:** if the requested method is already the default, the operation is a no-op (no write occurs).

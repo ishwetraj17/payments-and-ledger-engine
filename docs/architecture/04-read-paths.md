@@ -121,7 +121,7 @@ Returns the sequence of events that affected an entity. Used for:
 - Support escalation
 - Audit investigation
 
-**Cache (Future):** `{env}:firstclub:timeline:{merchantId}:{entityType}:{entityId}` with short TTL (60s) for repeated support reads on the same entity.
+**Cache (Future):** `{env}:payments-ledger:timeline:{merchantId}:{entityType}:{entityId}` with short TTL (60s) for repeated support reads on the same entity.
 
 ---
 
@@ -224,9 +224,9 @@ projection tables — never from hot transactional tables.
 
 | Projection | Cache key | TTL |
 |---|---|---|
-| Subscription status | `{env}:firstclub:proj:sub-status:{merchantId}:{subscriptionId}` | 120 s |
-| Invoice summary | `{env}:firstclub:proj:invoice-summary:{merchantId}:{invoiceId}` | 120 s |
-| Payment summary | `{env}:firstclub:proj:payment-summary:{merchantId}:{paymentIntentId}` | 120 s |
+| Subscription status | `{env}:payments-ledger:proj:sub-status:{merchantId}:{subscriptionId}` | 120 s |
+| Invoice summary | `{env}:payments-ledger:proj:invoice-summary:{merchantId}:{invoiceId}` | 120 s |
+| Payment summary | `{env}:payments-ledger:proj:payment-summary:{merchantId}:{paymentIntentId}` | 120 s |
 
 Recon dashboard rows are not cached individually (they are low-throughput aggregates).
 Cache is gracefully disabled when `app.redis.enabled=false`.
@@ -304,7 +304,7 @@ entity has its own history:
 
 ### Redis cache
 
-- Key: `{env}:firstclub:timeline:{merchantId}:{entityType}:{entityId}`
+- Key: `{env}:payments-ledger:timeline:{merchantId}:{entityType}:{entityId}`
 - TTL: 60 seconds (hot — timeline lookups are frequent during incidents)
 - Built by: `TimelineCacheService`
 - Factory method: `RedisKeyFactory.opsTimelineKey(merchantId, entityType, entityId)`
@@ -383,7 +383,7 @@ to enforce tenant isolation at the DB query level.
 
 ### Redis cache
 
-- Key pattern: `{env}:firstclub:search:{merchantId}:{sha256(queryType:queryValue)}`
+- Key pattern: `{env}:payments-ledger:search:{merchantId}:{sha256(queryType:queryValue)}`
 - TTL: **30 seconds** (lower than timeline's 60 s — search results are incident-time volatile)
 - Built by: `SearchCacheService`
 - Factory method: `RedisKeyFactory.searchKey(merchantId, queryHash)`

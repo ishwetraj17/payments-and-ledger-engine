@@ -1,6 +1,6 @@
 # Merchant Webhooks
 
-FirstClub sends signed HTTP POST callbacks ("webhook events") to merchant-registered URLs
+Payments and Ledger Engine sends signed HTTP POST callbacks ("webhook events") to merchant-registered URLs
 whenever key business events occur.  This document describes how to register endpoints,
 verify request signatures, and interpret delivery status.
 
@@ -32,7 +32,7 @@ Dispute opened
 ```
 
 1. A qualifying business event occurs (e.g. a subscription activates).
-2. FirstClub looks up **all active endpoints** registered by the merchant that subscribe
+2. Payments and Ledger Engine looks up **all active endpoints** registered by the merchant that subscribe
    to that event type (or the wildcard `"*"`).
 3. For each matching endpoint, a **delivery record** is created (status = `PENDING`) and
    signed with that endpoint's HMAC-SHA256 secret.
@@ -48,7 +48,7 @@ Dispute opened
 
 ```json
 {
-  "url": "https://your-server.example.com/firstclub-webhooks",
+  "url": "https://your-server.example.com/shwetraj-webhooks",
   "secret": "optional-custom-secret-or-omit-to-auto-generate",
   "active": true,
   "subscribedEventsJson": "[\"invoice.paid\", \"payment.failed\"]"
@@ -68,7 +68,7 @@ Dispute opened
 {
   "id": 42,
   "merchantId": 7,
-  "url": "https://your-server.example.com/firstclub-webhooks",
+  "url": "https://your-server.example.com/shwetraj-webhooks",
   "active": true,
   "subscribedEventsJson": "[\"invoice.paid\", \"payment.failed\"]",
   "createdAt": "2025-01-15T10:30:00",
@@ -85,10 +85,10 @@ Dispute opened
 
 ## Verifying signatures
 
-Every webhook request includes an `X-FirstClub-Signature` header:
+Every webhook request includes an `X-Payments and Ledger Engine-Signature` header:
 
 ```
-X-FirstClub-Signature: sha256=<64 lowercase hex chars>
+X-Payments and Ledger Engine-Signature: sha256=<64 lowercase hex chars>
 ```
 
 The signature is `HMAC-SHA256(rawRequestBody, secret)` encoded as hex.
@@ -166,15 +166,15 @@ for each event type for the full schema.
 | Header                    | Value |
 |---------------------------|-------|
 | `Content-Type`            | `application/json` |
-| `X-FirstClub-Signature`   | `sha256=<hex>` |
-| `X-FirstClub-Event`       | e.g. `invoice.paid` |
-| `X-FirstClub-Delivery-Id` | UUID of the delivery record (useful for idempotency) |
+| `X-Payments and Ledger Engine-Signature`   | `sha256=<hex>` |
+| `X-Payments and Ledger Engine-Event`       | e.g. `invoice.paid` |
+| `X-Payments and Ledger Engine-Delivery-Id` | UUID of the delivery record (useful for idempotency) |
 
 ---
 
 ## Retry schedule & auto-disable
 
-If your endpoint returns a non-2xx response (or the connection times out), FirstClub
+If your endpoint returns a non-2xx response (or the connection times out), Payments and Ledger Engine
 retries the delivery on the following schedule:
 
 | Attempt | Delay after previous attempt |
@@ -190,7 +190,7 @@ After **6 failed attempts** the delivery is marked `GAVE_UP`.
 
 ### Auto-disable
 
-If an endpoint accumulates **5 or more** `GAVE_UP` deliveries, FirstClub automatically
+If an endpoint accumulates **5 or more** `GAVE_UP` deliveries, Payments and Ledger Engine automatically
 sets `active = false` on the endpoint to stop routing new events to it.  You will need
 to investigate the issue, fix your handler, and re-enable the endpoint via `PUT`.
 
@@ -235,7 +235,7 @@ Every delivery attempt is recorded and available via the API.  Use the delivery 
 
 ### Error responses
 
-All errors follow the standard FirstClub error envelope:
+All errors follow the standard Payments and Ledger Engine error envelope:
 
 ```json
 {

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-FirstClub Membership Program - Master API Testing Suite
+Payments and Ledger Engine - Master API Testing Suite
 ======================================================
 Ultimate comprehensive testing framework combining all test scenarios
 and business validation in a single professional test suite.
@@ -612,7 +612,7 @@ class MasterAPITestSuite:
         """Run the complete master test suite"""
         self.start_time = time.time()
         
-        print("🚀 FirstClub Membership Program - Master Test Suite")
+        print("🚀 Payments and Ledger Engine - Master Test Suite")
         print("=" * 80)
         print("Running comprehensive validation of all business logic and APIs...")
         print()

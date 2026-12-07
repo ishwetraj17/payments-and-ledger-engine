@@ -1,4 +1,4 @@
-# Security Model — FirstClub Payments & Ledger Engine
+# Security Model — Payments and Ledger Engine
 
 ## Threat Model Summary
 
@@ -24,9 +24,9 @@ All API requests require a Bearer JWT in the `Authorization` header. The applica
 Configuration:
 ```yaml
 app.security.jwt:
-  issuer: "https://auth.firstclub.io"
-  audience: "firstclub-payments-api"
-  jwks-uri: "https://auth.firstclub.io/.well-known/jwks.json"
+  issuer: "https://auth.payments-ledger.io"
+  audience: "payments-ledger-payments-api"
+  jwks-uri: "https://auth.payments-ledger.io/.well-known/jwks.json"
   # OR for symmetric (development only):
   # secret: "${JWT_SECRET}"
 ```

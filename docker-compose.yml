@@ -3,17 +3,17 @@ version: '3.9'
 services:
   postgres:
     image: postgres:16
-    container_name: membership-postgres
+    container_name: payments-ledger-postgres
     environment:
-      POSTGRES_DB: membershipdb
-      POSTGRES_USER: membership_user
-      POSTGRES_PASSWORD: membership_pass
+      POSTGRES_DB: payments_ledger
+      POSTGRES_USER: payments_ledger_app
+      POSTGRES_PASSWORD: payments_ledger_dev
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - payments_ledger_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U membership_user -d membershipdb"]
+      test: ["CMD-SHELL", "pg_isready -U payments_ledger_app -d payments_ledger"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -22,9 +22,9 @@ services:
 
   pgadmin:
     image: dpage/pgadmin4:latest
-    container_name: membership-pgadmin
+    container_name: payments-ledger-pgadmin
     environment:
-      PGADMIN_DEFAULT_EMAIL: admin@firstclub.com
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
       PGADMIN_DEFAULT_PASSWORD: admin
     ports:
       - "5050:80"
@@ -34,4 +34,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  postgres_data:
+  payments_ledger_data:

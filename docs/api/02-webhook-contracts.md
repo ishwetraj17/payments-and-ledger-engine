@@ -1,6 +1,6 @@
 # Webhook Contracts
 
-This document describes how the FirstClub platform delivers outbound webhook events to merchant endpoints, including event types, payload schema, signature verification, retry behavior, and endpoint management.
+This document describes how the Payments and Ledger Engine platform delivers outbound webhook events to merchant endpoints, including event types, payload schema, signature verification, retry behavior, and endpoint management.
 
 ---
 
@@ -112,7 +112,7 @@ All events share a common envelope:
 Every webhook delivery includes an HMAC-SHA256 signature header:
 
 ```
-X-FirstClub-Signature: sha256=abc123def456...
+X-Payments and Ledger Engine-Signature: sha256=abc123def456...
 ```
 
 **How to verify (example in Python):**
@@ -178,7 +178,7 @@ POST /api/v2/merchants/{merchantId}/webhook-endpoints
 Content-Type: application/json
 
 {
-  "url": "https://your-domain.com/webhooks/firstclub",
+  "url": "https://your-domain.com/webhooks/payments-ledger",
   "subscribedEvents": ["PAYMENT_CAPTURED", "REFUND_COMPLETED"],
   "secret": "whsec_your_secret_here"
 }
@@ -334,7 +334,7 @@ The platform runs a **two-tier deduplication layer** on inbound gateway webhooks
 On every inbound request the platform attempts a Redis `SET NX EX` on:
 
 ```
-{env}:firstclub:dedup:webhook:{provider}:{eventId}    TTL = 3600 s
+{env}:payments-ledger:dedup:webhook:{provider}:{eventId}    TTL = 3600 s
 ```
 
 If the key already exists the request returns `200 OK` (DUPLICATE) immediately —
@@ -344,7 +344,7 @@ If the gateway omits `eventId` (rare, but observed in some fault-tolerant re-del
 scenarios), the platform falls back to a SHA-256 hash of the raw payload body:
 
 ```
-{env}:firstclub:dedup:webhookfp:{provider}:{payloadHash}    TTL = 300 s
+{env}:payments-ledger:dedup:webhookfp:{provider}:{payloadHash}    TTL = 300 s
 ```
 
 ### Tier 2 — DB authoritative check
@@ -366,7 +366,7 @@ Payment captures, refunds, and settlement posting apply an additional content-ad
 fingerprint check via `BusinessEffectDedupService`:
 
 ```
-{env}:firstclub:dedup:biz:{effectType}:{sha256Fingerprint}    TTL = 86400 s
+{env}:payments-ledger:dedup:biz:{effectType}:{sha256Fingerprint}    TTL = 86400 s
 ```
 
 The fingerprint is computed only from business-meaningful fields (not timestamps or

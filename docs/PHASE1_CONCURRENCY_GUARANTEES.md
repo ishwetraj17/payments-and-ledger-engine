@@ -83,7 +83,7 @@ Documents what is guaranteed, what is not, and the concurrency test that proves 
 **Guarantee:** Each acquisition of the distributed lock for a resource yields a fencing token strictly greater than all previous tokens for that resource. Stale lock holders have lower tokens.
 
 **Mechanism:**
-1. `FencingTokenService.generateToken` calls Redis `INCR` on `{env}:firstclub:fence:{type}:{id}` — monotonically increasing, never reset.
+1. `FencingTokenService.generateToken` calls Redis `INCR` on `{env}:payments-ledger:fence:{type}:{id}` — monotonically increasing, never reset.
 2. Token generated immediately after lock acquisition — reflects the acquisition order.
 3. Storage layer can reject writes with token < last committed token via `FencingTokenService.enforceTokenValidity`.
 

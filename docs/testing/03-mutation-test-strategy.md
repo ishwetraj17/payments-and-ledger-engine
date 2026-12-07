@@ -37,17 +37,17 @@ Mutation testing validates that our test suite can detect real bugs by introduci
 ### Target Packages
 
 #### High-Value Targets (85%+ Mutation Coverage Required)
-- **`com.firstclub.ledger.*`** - Double-entry accounting logic
-- **`com.firstclub.billing.*`** - Revenue calculation and proration
-- **`com.firstclub.payments.*`** - Payment processing and refunds
-- **`com.firstclub.dunning.*`** - Automated collection workflows
+- **`com.shwetraj.ledger.*`** - Double-entry accounting logic
+- **`com.shwetraj.billing.*`** - Revenue calculation and proration
+- **`com.shwetraj.payments.*`** - Payment processing and refunds
+- **`com.shwetraj.dunning.*`** - Automated collection workflows
 
 #### Platform Integrity Targets (80%+ Mutation Coverage Required)
-- **`com.firstclub.integrity.*`** - Data consistency validation
-- **`com.firstclub.platform.checkpoint.*`** - Transaction checkpointing
-- **`com.firstclub.platform.idempotency.*`** - Duplicate operation prevention
-- **`com.firstclub.reconciliation.*`** - Financial reconciliation
-- **`com.firstclub.outbox.*`** - Event sourcing and delivery
+- **`com.shwetraj.integrity.*`** - Data consistency validation
+- **`com.shwetraj.platform.checkpoint.*`** - Transaction checkpointing
+- **`com.shwetraj.platform.idempotency.*`** - Duplicate operation prevention
+- **`com.shwetraj.reconciliation.*`** - Financial reconciliation
+- **`com.shwetraj.outbox.*`** - Event sourcing and delivery
 
 ### Excluded Classes
 - **Configuration classes** (`*.config.*`, `*Config`) - Framework wiring
@@ -313,8 +313,8 @@ open target/pit-reports/index.html
 ### Custom Metrics
 ```java
 // Track business-critical mutation coverage
-mutation_coverage{package="com.firstclub.payments"} 0.89
-mutation_coverage{package="com.firstclub.billing"} 0.92
+mutation_coverage{package="com.shwetraj.payments"} 0.89
+mutation_coverage{package="com.shwetraj.billing"} 0.92
 ```
 
 ## Troubleshooting Common Issues

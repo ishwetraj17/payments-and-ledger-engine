@@ -1,4 +1,4 @@
-# Threat Model — FirstClub Membership Platform
+# Threat Model — Payments and Ledger Engine Membership Platform
 
 > **Date:** 2026-03-06  
 > **Version:** 1.0  
@@ -9,7 +9,7 @@
 
 ## 1. System Overview
 
-The membership platform exposes a REST API that handles:
+The payments engine exposes a REST API that handles:
 - User registration and authentication (JWT)
 - Membership subscription management
 - Payment intent creation and webhook ingestion

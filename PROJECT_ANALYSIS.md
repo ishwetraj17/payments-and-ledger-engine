@@ -1,7 +1,7 @@
 # PROJECT_ANALYSIS.md
 
 > **Document type:** Internal Engineering Architecture Review
-> **Last updated:** 2026-03-13
+> **Last updated:** 2026-12-07
 > **Workspace:** payments-and-ledger-engine (Spring Boot 3.4.3 · Java 17 · PostgreSQL)
 > **Author note:** Based entirely on direct static analysis of the repository — source code,
 > migrations, configuration, and tests. No runtime trace or live traffic analysis was performed.
@@ -11,13 +11,13 @@
 
 ## 1. Executive Summary
 
-Payments and Ledger Engine is a **modular-monolith fintech backend** implementing the
-subscription-billing-payments stack for a multi-merchant SaaS platform. The system sits above
-the MVP tier in architectural maturity: it contains double-entry ledger accounting, transactional
-outbox, idempotency controls, distributed locking with fencing tokens, policy-driven dunning,
-webhook delivery, a risk engine with manual review, a reconciliation pipeline, and revenue
-recognition. All 971 production Java files are organized into 21 clearly bounded domain packages
-under `com.firstclub.*`, backed by 69 Flyway migrations creating 94 database tables.
+Payments and Ledger Engine is a **showcase modular-monolith fintech backend** focused on
+multi-merchant payment orchestration, double-entry accounting, and reconciliation. Subscription
+billing is a supporting workload. The project includes transactional outbox, idempotency controls,
+distributed locking with fencing tokens, policy-driven dunning, webhook delivery, risk review,
+reconciliation, and revenue recognition. Its 1,126 production Java files are organized into 21
+logical domain packages under `com.shwetraj.*`, backed by 101 Flyway
+migrations. These package boundaries are not separate Maven modules or strictly enforced contexts.
 
 **Strongest design choices:**
 - Append-only domain event log with replay safety (`domain_events`, `events.*` package).
@@ -46,11 +46,12 @@ under `com.firstclub.*`, backed by 69 Flyway migrations creating 94 database tab
   scheduler workers, creating scale and noisy-neighbor risks.
 
 **Production readiness level:**
-Suitable for controlled production deployment with disciplined operational teams at moderate
-scale (sub-100 TPS peak). Not ready for >1K TPS sustained workloads or regulatory multi-region
-deployments without the hardening described in this document.
+Not production-ready. The gateway is simulated, there is no verified production deployment or
+real-money operating history, and infrastructure/security controls have not been independently
+certified. Treat this as a learning and demonstration project.
 
-**Overall backend maturity:** ★★★★☆ — Late-stage fintech prototype / early production.
+**Overall backend maturity:** ★★★☆☆ — Broad technical showcase with meaningful implementation,
+but no evidence that it is safe to operate as a real payment service.
 
 ---
 
@@ -66,16 +67,16 @@ payments-and-ledger-engine/
 ├── scripts/                         # Developer setup helper scripts
 ├── src/
 │   ├── main/
-│   │   ├── java/com/firstclub/      # 971 production Java source files (21 domain packages)
+│   │   ├── java/com/shwetraj/      # 1,126 production Java source files (21 logical packages)
 │   │   └── resources/
 │   │       ├── application.properties          # Base configuration
 │   │       ├── application-dev.properties      # H2, devtools, relaxed security
 │   │       ├── application-local.properties    # Local PostgreSQL override
 │   │       ├── application-prod.properties     # PostgreSQL, env-var secrets
 │   │       ├── logback-spring.xml              # Structured JSON logging (Logstash encoder)
-│   │       └── db/migration/                  # 69 Flyway SQL migrations (V1–V69)
+│   │       └── db/migration/                  # 101 Flyway SQL migrations
 │   └── test/
-│       └── java/com/firstclub/      # 204 test files
+│       └── java/com/shwetraj/      # 340 test Java files
 ├── Dockerfile                       # Multi-stage eclipse-temurin:17 build → non-root runtime
 ├── docker-compose.yml               # Local dev: PostgreSQL 16 + pgAdmin
 ├── pom.xml                          # Maven build (Spring Boot 3.4.3 parent)
@@ -103,7 +104,7 @@ payments-and-ledger-engine/
 
 ### 2.3 Module Organization
 
-All code lives under a single Maven module (`com.firstclub:payments-and-ledger-engine:1.0.0`) and a single Spring Boot entry point (`com.firstclub.PaymentsAndLedgerApplication`).
+All code lives under a single Maven module (`com.shwetraj:payments-and-ledger-engine:1.0.0`) and a single Spring Boot entry point (`com.shwetraj.PaymentsAndLedgerApplication`).
 There are no Maven sub-modules; the 21 domain packages are logical (package-level)
 boundaries, not deployment units.
 
@@ -157,14 +158,14 @@ Cross-domain decoupling is achieved via:
 Each domain follows the same four-layer convention:
 
 ```
-HTTP Layer         ─ @RestController (com.firstclub.*.controller)
-Application Layer  ─ @Service (com.firstclub.*.service)
-Repository Layer   ─ @Repository / Spring Data JPA (com.firstclub.*.repository)
-Persistence Layer  ─ @Entity (com.firstclub.*.entity) + Flyway-managed PostgreSQL schema
+HTTP Layer         ─ @RestController (com.shwetraj.*.controller)
+Application Layer  ─ @Service (com.shwetraj.*.service)
+Repository Layer   ─ @Repository / Spring Data JPA (com.shwetraj.*.repository)
+Persistence Layer  ─ @Entity (com.shwetraj.*.entity) + Flyway-managed PostgreSQL schema
 ```
 
 Cross-cutting concerns (idempotency, rate limiting, observability, locking) live in
-`com.firstclub.platform.*` and are injected into domain services.
+`com.shwetraj.platform.*` and are injected into domain services.
 
 ### 3.3 High-Level Architecture Diagram
 
@@ -2008,7 +2009,7 @@ docker-compose up -d
 ### 24.2 Docker Setup
 
 `docker-compose.yml`:
-- `postgres:16` — PostgreSQL with `firstclub_db` database, `firstclub_user` credentials.
+- `postgres:16` — PostgreSQL with `payments-ledger_db` database, `payments-ledger_user` credentials.
 - `pgadmin4` — pgAdmin on port 5050.
 - Named volumes for PostgreSQL data persistence.
 - Correct `depends_on: postgres` ordering.
@@ -2149,18 +2150,18 @@ Ranked by severity (Critical → High → Medium → Low):
 
 | Component | Status | Evidence |
 |---|---|---|
-| Double-entry ledger with DB immutability | Production-ready | V56 triggers + `ImmutableLedgerGuard` + `LedgerPostingPolicy` |
-| Transactional outbox with DLQ and lease | Production-ready | `outbox.*` package, V11/V47/V58 |
-| Idempotency (API + checkpoint) | Production-ready | `IdempotencyFilter`, V35/V51 |
-| Distributed locks with fencing | Production-ready | `platform.lock.*`, V52 |
-| Rate limiting (Redis + DB fallback) | Production-ready (except fail-open) | `RedisSlidingWindowRateLimiter` |
-| Payment capacity constraints | Production-ready | V55 DB CHECK + `PaymentCapacityInvariantService` |
-| Dunning policy engine | Production-ready | `DunningServiceV2Impl`, `FailureCodeClassifier` |
-| Reconciliation pipeline | Production-ready (aggregate-level) | `AdvancedReconciliationService` |
-| Revenue recognition with guards | Production-ready | V61 guards, `RevenueRecognitionGuard` |
-| Structured logging + metrics | Production-ready | `logback-spring.xml`, `FinancialMetrics` |
-| Health checks + SLO monitoring | Production-ready | `DeepHealthController`, SLO indicators |
-| Webhook delivery with retry + dedup | Production-ready | V48 hardening, `BusinessEffectDedupService` |
+| Double-entry ledger with DB immutability | Implemented; not production-certified | V56 triggers + `ImmutableLedgerGuard` + `LedgerPostingPolicy` |
+| Transactional outbox with DLQ and lease | Implemented; not production-certified | `outbox.*` package, V11/V47/V58 |
+| Idempotency (API + checkpoint) | Implemented; not production-certified | `IdempotencyFilter`, V35/V51 |
+| Distributed locks with fencing | Implemented; not production-certified | `platform.lock.*`, V52 |
+| Rate limiting (Redis + DB fallback) | Implemented with known limitations | `RedisSlidingWindowRateLimiter` |
+| Payment capacity constraints | Implemented; not production-certified | V55 DB CHECK + `PaymentCapacityInvariantService` |
+| Dunning policy engine | Implemented; not production-certified | `DunningServiceV2Impl`, `FailureCodeClassifier` |
+| Reconciliation pipeline | Implemented at aggregate level | `AdvancedReconciliationService` |
+| Revenue recognition with guards | Implemented; not production-certified | V61 guards, `RevenueRecognitionGuard` |
+| Structured logging + metrics | Implemented; not production-certified | `logback-spring.xml`, `FinancialMetrics` |
+| Health checks + SLO monitoring | Implemented; not production-certified | `DeepHealthController`, SLO indicators |
+| Webhook delivery with retry + dedup | Implemented; not production-certified | V48 hardening, `BusinessEffectDedupService` |
 
 ### What Is Prototype/Incomplete
 

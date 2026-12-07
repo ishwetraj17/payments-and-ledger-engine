@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document outlines the comprehensive concurrency testing strategy implemented in Phase 24 to ensure the FirstClub membership system can handle high-throughput concurrent operations while maintaining data consistency and business logic integrity.
+This document outlines the comprehensive concurrency testing strategy implemented in Phase 24 to ensure the Payments and Ledger Engine membership system can handle high-throughput concurrent operations while maintaining data consistency and business logic integrity.
 
 ## Test Philosophy
 
@@ -13,7 +13,7 @@ This document outlines the comprehensive concurrency testing strategy implemente
 ## Concurrency Test Suite
 
 ### 1. ConcurrentRefundIT - Payment Race Conditions
-**Location**: `src/test/java/com/firstclub/concurrency/elite/ConcurrentRefundIT.java`
+**Location**: `src/test/java/com/shwetraj/concurrency/elite/ConcurrentRefundIT.java`
 
 **Scenario**: 50 concurrent threads attempting to refund $50 each against a $100 captured payment.
 
@@ -33,7 +33,7 @@ This document outlines the comprehensive concurrency testing strategy implemente
 **Why This Matters**: Refund operations are high-value, irreversible transactions where race conditions could lead to financial loss. This test proves the system maintains monetary accuracy under concurrent load.
 
 ### 2. ConcurrentRenewalIT - Subscription Racing
-**Location**: `src/test/java/com/firstclub/concurrency/elite/ConcurrentRenewalIT.java`
+**Location**: `src/test/java/com/shwetraj/concurrency/elite/ConcurrentRenewalIT.java`
 
 **Scenario**: 20 concurrent renewal attempts on the same subscription during the renewal window.
 
@@ -52,7 +52,7 @@ This document outlines the comprehensive concurrency testing strategy implemente
 **Why This Matters**: Duplicate renewals would result in double-charging customers, violating business rules and regulatory compliance. This test ensures subscription billing integrity.
 
 ### 3. DuplicateWebhookIT - Idempotency Under Load
-**Location**: `src/test/java/com/firstclub/concurrency/elite/DuplicateWebhookIT.java`
+**Location**: `src/test/java/com/shwetraj/concurrency/elite/DuplicateWebhookIT.java`
 
 **Scenario**: 15 concurrent webhook deliveries with the same idempotency key.
 
@@ -72,7 +72,7 @@ This document outlines the comprehensive concurrency testing strategy implemente
 **Why This Matters**: Webhook systems are inherently distributed and prone to retries. Duplicate processing could trigger multiple payment captures, violating financial accuracy.
 
 ### 4. IdempotencyRaceIT - Key Creation Races
-**Location**: `src/test/java/com/firstclub/concurrency/elite/IdempotencyRaceIT.java`
+**Location**: `src/test/java/com/shwetraj/concurrency/elite/IdempotencyRaceIT.java`
 
 **Scenario**: 25 concurrent operations using identical idempotency keys.
 
@@ -92,7 +92,7 @@ This document outlines the comprehensive concurrency testing strategy implemente
 **Why This Matters**: Idempotency key races at the database level could result in duplicate operations despite application-level checks. This test validates database-level race protection.
 
 ### 5. OutboxLeaseRecoveryIT - Event Processing Races
-**Location**: `src/test/java/com/firstclub/concurrency/elite/OutboxLeaseRecoveryIT.java`
+**Location**: `src/test/java/com/shwetraj/concurrency/elite/OutboxLeaseRecoveryIT.java`
 
 **Scenario**: 10 concurrent event processors competing for outbox events, with stale lease recovery.
 

@@ -2,7 +2,7 @@
 <configuration>
 
     <!--
-      logback-spring.xml — structured JSON logging for FirstClub Membership
+      logback-spring.xml — structured JSON logging for Payments and Ledger Engine Membership
 
       All log events are emitted as single-line JSON objects containing:
         @timestamp  — ISO-8601 timestamp
@@ -85,7 +85,7 @@
     <logger name="org.hibernate"       level="WARN"/>
     <logger name="com.zaxxer.hikari"   level="WARN"/>
 
-    <!-- FirstClub application code stays at INFO -->
-    <logger name="com.firstclub"       level="INFO"/>
+    <!-- Payments and Ledger Engine application code stays at INFO -->
+    <logger name="com.shwetraj"       level="INFO"/>
 
 </configuration>

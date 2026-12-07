@@ -1,6 +1,6 @@
 # Phase 19 — Load Tests
 
-Performance and failure-injection load test scripts for the FirstClub Membership Platform.
+Performance and failure-injection load test scripts for the Payments and Ledger Engine Membership Platform.
 
 ## Prerequisites
 
@@ -82,7 +82,7 @@ k6 run --env BASE_URL=http://localhost:8080 \
 
 The unit-level failure injection tests live in:
 ```
-src/test/java/com/firstclub/performance/Phase19FailureInjectionTest.java
+src/test/java/com/shwetraj/performance/Phase19FailureInjectionTest.java
 ```
 
 These complement the k6 scripts by proving failure paths work correctly without

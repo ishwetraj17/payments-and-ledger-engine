@@ -1,6 +1,6 @@
 # Subscription Contracts
 
-Phase 4 of the FirstClub Membership Platform. Subscription contracts separate
+Phase 4 of the Payments and Ledger Engine Membership Platform. Subscription contracts separate
 the commercial agreement (what a customer signed up for, at what price, with
 what billing schedule) from catalogue discovery.
 
@@ -17,7 +17,7 @@ what billing schedule) from catalogue discovery.
 | Future-action scheduling | `subscription_schedules` table; execution in Phase 6+ |
 | Concurrent safety | `@Version Long version` on `subscriptions_v2` (optimistic locking) |
 | Tenant isolation | All queries scoped by `merchantId` |
-| No legacy breakage | Kept `com.firstclub.membership` subscription domain intact |
+| No legacy breakage | Kept `com.shwetraj.membership` subscription domain intact |
 
 ---
 
@@ -73,7 +73,7 @@ what billing schedule) from catalogue discovery.
 ## 3. Package Layout
 
 ```
-com.firstclub.subscription
+com.shwetraj.subscription
 ├── controller
 │   ├── SubscriptionV2Controller.java
 │   └── SubscriptionScheduleController.java
@@ -262,8 +262,8 @@ concurrent state change (e.g., simultaneous cancel + pause) will cause one
 request to receive a `409 Conflict` from Spring's `ObjectOptimisticLockingFailureException`.
 
 ### Legacy Domain
-The original `com.firstclub.membership` subscription domain (Subscription, SubscriptionController, etc.)
-is untouched. Phase 4 introduces a parallel domain under `com.firstclub.subscription`.
+The original `com.shwetraj.membership` subscription domain (Subscription, SubscriptionController, etc.)
+is untouched. Phase 4 introduces a parallel domain under `com.shwetraj.subscription`.
 
 ---
 

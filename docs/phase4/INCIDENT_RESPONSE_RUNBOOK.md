@@ -1,4 +1,4 @@
-# Incident Response Runbook — FirstClub Payments & Ledger Engine
+# Incident Response Runbook — Payments and Ledger Engine
 
 ## Alert → Runbook Map
 
@@ -154,7 +154,7 @@ Alert fires
    ```
 2. Check specific failing endpoints:
    ```
-   rate(http_server_requests_seconds_count{status=~"5..",job="firstclub"}[1m]) by (uri)
+   rate(http_server_requests_seconds_count{status=~"5..",job="payments-ledger"}[1m]) by (uri)
    ```
 3. Common causes:
    - DB connectivity: check `db_replica_safe` and HikariCP pool
@@ -165,7 +165,7 @@ Alert fires
 ### ApiP99LatencyHigh (P2)
 1. Check which endpoints are slow:
    ```
-   histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job="firstclub"}[5m])) by (uri)
+   histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job="payments-ledger"}[5m])) by (uri)
    ```
 2. Common causes:
    - Replica lag forcing reads to primary (check `db_replica_safe`)
@@ -179,7 +179,7 @@ Alert fires
 ### JvmHeapUsageCritical (P1)
 1. Immediate: restart instance to prevent OOM kill
    ```
-   kubectl rollout restart deployment/firstclub-payments
+   kubectl rollout restart deployment/payments-ledger-payments
    ```
 2. Preserve heap dump if `-XX:+HeapDumpOnOutOfMemoryError` configured
 3. Post-restart: investigate heap dump with Eclipse MAT or VisualVM

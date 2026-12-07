@@ -1,6 +1,6 @@
 # Incident Response
 
-This runbook covers the response procedure for the most common production incidents on the FirstClub platform.
+This runbook covers the response procedure for the most common production incidents on the Payments and Ledger Engine platform.
 
 ---
 
@@ -525,7 +525,7 @@ Results are cached in Redis for **30 seconds** (shorter than the 60-second timel
 cache because entity statuses change rapidly during incidents).  Key pattern:
 
 ```
-{env}:firstclub:search:{merchantId}:{sha256(queryType:queryValue)}
+{env}:payments-ledger:search:{merchantId}:{sha256(queryType:queryValue)}
 ```
 
 The SHA-256 digest ensures sensitive identifiers (emails, correlation IDs) are

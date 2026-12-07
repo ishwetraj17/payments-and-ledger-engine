@@ -23,7 +23,7 @@ Replay is appropriate when:
 Always run with `dryRun=true` first to see what would be replayed:
 
 ```bash
-curl -X POST "https://api.firstclub.io/api/v2/admin/events/replay" \
+curl -X POST "https://api.payments-ledger.io/api/v2/admin/events/replay" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -d "fromEventId=12000&toEventId=12500&eventType=INVOICE_CREATED&dryRun=true"
 ```
@@ -44,7 +44,7 @@ Response includes:
 
 Check the effective policy for the event type:
 ```bash
-curl "https://api.firstclub.io/api/v2/admin/replay-policies/INVOICE_CREATED" \
+curl "https://api.payments-ledger.io/api/v2/admin/replay-policies/INVOICE_CREATED" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
@@ -53,7 +53,7 @@ Expected: `"policy": "IDEMPOTENT_ONLY"` — safe to replay once per event.
 ## Step 3: Execute replay
 
 ```bash
-curl -X POST "https://api.firstclub.io/api/v2/admin/events/replay" \
+curl -X POST "https://api.payments-ledger.io/api/v2/admin/events/replay" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -d "fromEventId=12000&toEventId=12500&eventType=INVOICE_CREATED&dryRun=false"
 ```
@@ -62,7 +62,7 @@ curl -X POST "https://api.firstclub.io/api/v2/admin/events/replay" \
 
 Poll the execution status:
 ```bash
-curl "https://api.firstclub.io/api/v2/admin/events/replay/42" \
+curl "https://api.payments-ledger.io/api/v2/admin/events/replay/42" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
@@ -74,7 +74,7 @@ The `lastCursor` field shows the last event ID processed — use this to resume 
 
 If the execution failed mid-way, find the `lastCursor` and start a new execution from `lastCursor + 1`:
 ```bash
-curl -X POST "https://api.firstclub.io/api/v2/admin/events/replay" \
+curl -X POST "https://api.payments-ledger.io/api/v2/admin/events/replay" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -d "fromEventId=12340&toEventId=12500&eventType=INVOICE_CREATED"
 ```
@@ -83,7 +83,7 @@ curl -X POST "https://api.firstclub.io/api/v2/admin/events/replay" \
 
 Cancel an in-flight replay:
 ```bash
-curl -X POST "https://api.firstclub.io/api/v2/admin/events/replay/42/cancel" \
+curl -X POST "https://api.payments-ledger.io/api/v2/admin/events/replay/42/cancel" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
@@ -97,7 +97,7 @@ At most 3 replay executions can run concurrently. The API returns HTTP 500 if th
 
 Block a dangerous event type permanently:
 ```bash
-curl -X PUT "https://api.firstclub.io/api/v2/admin/replay-policies/PAYMENT_REFUNDED" \
+curl -X PUT "https://api.payments-ledger.io/api/v2/admin/replay-policies/PAYMENT_REFUNDED" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"policy": "BLOCKED", "reason": "External refund processor already executed — replay would double-refund"}'
@@ -105,7 +105,7 @@ curl -X PUT "https://api.firstclub.io/api/v2/admin/replay-policies/PAYMENT_REFUN
 
 Allow replay of a previously blocked type (after verifying handler idempotency):
 ```bash
-curl -X PUT "https://api.firstclub.io/api/v2/admin/replay-policies/PAYMENT_REFUNDED" \
+curl -X PUT "https://api.payments-ledger.io/api/v2/admin/replay-policies/PAYMENT_REFUNDED" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"policy": "IDEMPOTENT_ONLY", "reason": "Handler now idempotent after fix in PR #1234"}'

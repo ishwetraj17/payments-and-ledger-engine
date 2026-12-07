@@ -1,4 +1,4 @@
-# Disaster Recovery Runbook — FirstClub Payments & Ledger Engine
+# Disaster Recovery Runbook — Payments and Ledger Engine
 
 **RTO target**: 30 minutes for primary DB failover, 4 hours for full cold restore  
 **RPO target**: ≤ 5 minutes of committed transaction loss (WAL-based streaming replication)
@@ -52,7 +52,7 @@
 ### Recovery Steps
 
 1. **Restart application instance**
-   - Kubernetes: `kubectl rollout restart deployment/firstclub-payments`
+   - Kubernetes: `kubectl rollout restart deployment/payments-ledger-payments`
    - Docker Compose: `docker compose restart app`
 
 2. **Check for stuck replay executions**

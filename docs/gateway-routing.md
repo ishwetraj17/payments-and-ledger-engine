@@ -174,7 +174,7 @@ to `HEALTHY` or `DEGRADED`.
 ## Package Structure
 
 ```
-com.firstclub.payments.routing
+com.shwetraj.payments.routing
 ├── controller
 │   ├── GatewayRouteAdminController   (POST/GET/PUT /api/v2/admin/gateway-routes)
 │   └── GatewayHealthAdminController  (GET/PUT /api/v2/admin/gateways/health)

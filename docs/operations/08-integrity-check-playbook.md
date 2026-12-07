@@ -145,7 +145,7 @@ integrity_check_results
 
 ## 8. Adding a New Invariant
 
-1. Create a `@Component` class implementing `InvariantChecker` in `com.firstclub.integrity.checkers`.
+1. Create a `@Component` class implementing `InvariantChecker` in `com.shwetraj.integrity.checkers`.
 2. Implement `getName()` (unique SCREAMING_SNAKE_CASE constant), `getSeverity()`, and `check()`.
 3. Add the invariant name + repair suggestion to `IntegrityRepairSuggestionService.SUGGESTIONS`.
 4. Add unit tests for pass and fail paths.

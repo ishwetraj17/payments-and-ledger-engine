@@ -1,6 +1,6 @@
 # Tax Engine — India GST
 
-Phase 9 of the FirstClub Billing Engine. Implements India's Goods and Services Tax (GST)
+Phase 9 of the Payments and Ledger Engine Billing Engine. Implements India's Goods and Services Tax (GST)
 on billing invoices with intra-state (CGST + SGST) and inter-state (IGST) logic.
 
 ---
@@ -74,7 +74,7 @@ CREATE TABLE customer_tax_profiles (
 ## Package Structure
 
 ```
-com.firstclub.billing.tax/
+com.shwetraj.billing.tax/
 ├── controller/
 │   ├── MerchantTaxProfileController.java
 │   ├── CustomerTaxProfileController.java

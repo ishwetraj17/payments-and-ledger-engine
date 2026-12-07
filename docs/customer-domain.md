@@ -10,7 +10,7 @@ Phase 2 introduces the **Customer** domain — a merchant-scoped billable identi
 
 | Aspect | `User` (platform operator) | `Customer` (merchant customer) |
 |---|---|---|
-| Package | `com.firstclub.membership.entity` | `com.firstclub.customer.entity` |
+| Package | `com.shwetraj.membership.entity` | `com.shwetraj.customer.entity` |
 | Authentication | Has platform credentials (email + BCrypt password + JWT) | No platform credentials |
 | Scope | Global (can operate across merchants) | Tenant-scoped (belongs to exactly one merchant) |
 | Purpose | Logs in; manages API resources; author of notes | Billable identity; subject of subscriptions/invoices |
@@ -155,7 +155,7 @@ The note author is automatically resolved from the JWT-authenticated principal v
 ## Package Layout
 
 ```
-com.firstclub.customer/
+com.shwetraj.customer/
 ├── controller/
 │   ├── CustomerController.java           # /api/v2/merchants/{id}/customers
 │   └── CustomerNoteController.java       # /api/v2/merchants/{id}/customers/{id}/notes

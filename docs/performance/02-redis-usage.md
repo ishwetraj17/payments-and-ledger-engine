@@ -47,7 +47,7 @@ Redis auto-configuration is excluded from Spring's auto-wiring
 
 All keys follow:
 ```
-{env}:firstclub:{domain}:{operation}:{...identifiers}
+{env}:payments-ledger:{domain}:{operation}:{...identifiers}
 ```
 
 | Segment | Values |
@@ -63,7 +63,7 @@ All keys follow:
 
 #### Response Cache
 ```
-{env}:firstclub:idem:resp:{merchantId}:{idempotencyKey}
+{env}:payments-ledger:idem:resp:{merchantId}:{idempotencyKey}
 ```
 - **Type:** String
 - **TTL:** 86400s (24h, configurable)
@@ -75,7 +75,7 @@ All keys follow:
 
 #### In-Flight Lock
 ```
-{env}:firstclub:idem:lock:{merchantId}:{idempotencyKey}
+{env}:payments-ledger:idem:lock:{merchantId}:{idempotencyKey}
 ```
 - **Type:** String (SET NX)
 - **TTL:** 30s
@@ -91,7 +91,7 @@ All keys follow:
 
 #### Subscription State Lock
 ```
-{env}:firstclub:sub:lock:{subscriptionId}
+{env}:payments-ledger:sub:lock:{subscriptionId}
 ```
 - **Type:** String (SET NX)
 - **TTL:** 5s
@@ -103,7 +103,7 @@ All keys follow:
 
 #### Active Subscription Count (per merchant)
 ```
-{env}:firstclub:sub:active:count:{merchantId}
+{env}:payments-ledger:sub:active:count:{merchantId}
 ```
 - **Type:** String (counter)
 - **TTL:** 300s (5 min)
@@ -119,7 +119,7 @@ All keys follow:
 
 #### Payment Intent Dedup (short window)
 ```
-{env}:firstclub:payment:intent:dedup:{merchantId}:{idempotencyKey}
+{env}:payments-ledger:payment:intent:dedup:{merchantId}:{idempotencyKey}
 ```
 - **Type:** String (SET NX)
 - **TTL:** 60s
@@ -131,7 +131,7 @@ All keys follow:
 
 #### Payment Capture Lock
 ```
-{env}:firstclub:payment:capture:lock:{paymentIntentId}
+{env}:payments-ledger:payment:capture:lock:{paymentIntentId}
 ```
 - **Type:** String (SET NX)
 - **TTL:** 10s
@@ -147,7 +147,7 @@ All keys follow:
 
 #### Refund Lock (per payment intent)
 ```
-{env}:firstclub:refund:lock:{paymentIntentId}
+{env}:payments-ledger:refund:lock:{paymentIntentId}
 ```
 - **Type:** String (SET NX)
 - **TTL:** 10s
@@ -163,7 +163,7 @@ All keys follow:
 
 #### Webhook Event Delivery Lock
 ```
-{env}:firstclub:webhook:delivery:lock:{eventId}:{endpointId}
+{env}:payments-ledger:webhook:delivery:lock:{eventId}:{endpointId}
 ```
 - **Type:** String (SET NX)
 - **TTL:** 30s
@@ -175,7 +175,7 @@ All keys follow:
 
 #### Endpoint Disabled Marker
 ```
-{env}:firstclub:webhook:endpoint:disabled:{endpointId}
+{env}:payments-ledger:webhook:endpoint:disabled:{endpointId}
 ```
 - **Type:** String (flag)
 - **TTL:** None (persists until explicitly deleted)
@@ -190,7 +190,7 @@ All keys follow:
 
 #### Outbox Event Processed Marker
 ```
-{env}:firstclub:outbox:processed:{eventId}
+{env}:payments-ledger:outbox:processed:{eventId}
 ```
 - **Type:** String (SET NX)
 - **TTL:** 3600s (1h)
@@ -206,7 +206,7 @@ All keys follow:
 
 #### Last Recon Run Result Cache
 ```
-{env}:firstclub:recon:result:{date}
+{env}:payments-ledger:recon:result:{date}
 ```
 - **Type:** String (JSON)
 - **TTL:** 7200s (2h)
@@ -217,7 +217,7 @@ All keys follow:
 
 #### Recon Job Lock
 ```
-{env}:firstclub:recon:lock:{date}
+{env}:payments-ledger:recon:lock:{date}
 ```
 - **Type:** String (SET NX)
 - **TTL:** 3600s (1h)
@@ -233,7 +233,7 @@ All keys follow:
 
 #### Gateway Health Cache
 ```
-{env}:firstclub:gw:health:{GATEWAY_NAME}
+{env}:payments-ledger:gw:health:{GATEWAY_NAME}
 ```
 - **Type:** String (JSON)
 - **TTL:** 60s
@@ -245,7 +245,7 @@ All keys follow:
 
 #### Routing Rule Cache
 ```
-{env}:firstclub:routing:{scope}:{methodType}:{currency}:{retryNumber}
+{env}:payments-ledger:routing:{scope}:{methodType}:{currency}:{retryNumber}
 ```
 - **Type:** String (JSON)
 - **TTL:** 300s (5 min)
@@ -262,9 +262,9 @@ All keys follow:
 ### Rate Limiting
 
 ```
-{env}:firstclub:rl:apikey:{merchantId}:{keyPrefix}:second
-{env}:firstclub:rl:apikey:{merchantId}:{keyPrefix}:minute
-{env}:firstclub:rl:apikey:{merchantId}:{keyPrefix}:day
+{env}:payments-ledger:rl:apikey:{merchantId}:{keyPrefix}:second
+{env}:payments-ledger:rl:apikey:{merchantId}:{keyPrefix}:minute
+{env}:payments-ledger:rl:apikey:{merchantId}:{keyPrefix}:day
 ```
 - **Type:** Counter (INCR + EXPIRE)
 - **TTL:** 1s / 60s / 86400s respectively
@@ -279,7 +279,7 @@ All keys follow:
 
 #### Account Balance Cache
 ```
-{env}:firstclub:ledger:balance:{accountId}:{date}
+{env}:payments-ledger:ledger:balance:{accountId}:{date}
 ```
 - **Type:** String
 - **TTL:** 3600s (1h)
@@ -295,7 +295,7 @@ All keys follow:
 
 #### IP Block List
 ```
-{env}:firstclub:risk:ipblock:{ipAddress}
+{env}:payments-ledger:risk:ipblock:{ipAddress}
 ```
 - **Type:** String (flag)
 - **TTL:** None (persists until removed)
@@ -307,9 +307,9 @@ All keys follow:
 
 #### Velocity Counter
 ```
-{env}:firstclub:risk:velocity:{merchantId}:{customerId}:1m
-{env}:firstclub:risk:velocity:{merchantId}:{customerId}:1h
-{env}:firstclub:risk:velocity:{merchantId}:{customerId}:24h
+{env}:payments-ledger:risk:velocity:{merchantId}:{customerId}:1m
+{env}:payments-ledger:risk:velocity:{merchantId}:{customerId}:1h
+{env}:payments-ledger:risk:velocity:{merchantId}:{customerId}:24h
 ```
 - **Type:** Counter (INCR + EXPIRE)
 - **TTL:** 60s / 3600s / 86400s

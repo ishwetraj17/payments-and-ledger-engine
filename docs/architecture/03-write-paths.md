@@ -31,11 +31,11 @@ This document describes every major **write path** in the system: the exact sequ
 
 ### Redis
 
-- Read: `{env}:firstclub:idem:resp:{merchantId}:{idempotencyKey}` — fast-path cache (Layer 2), checked before DB
-- Read/Write: `{env}:firstclub:idem:lock:{merchantId}:{idempotencyKey}` — NX in-flight lock (Layer 3), 30 s TTL
-- Write: `{env}:firstclub:idem:resp:{merchantId}:{idempotencyKey}` — cache seeded after DB response stored
-- Read: `{env}:firstclub:merchant:settings:{merchantId}` — feature flags
-- Write: `{env}:firstclub:proj:sub-status:{merchantId}:{subscriptionId}` — invalidate on create
+- Read: `{env}:payments-ledger:idem:resp:{merchantId}:{idempotencyKey}` — fast-path cache (Layer 2), checked before DB
+- Read/Write: `{env}:payments-ledger:idem:lock:{merchantId}:{idempotencyKey}` — NX in-flight lock (Layer 3), 30 s TTL
+- Write: `{env}:payments-ledger:idem:resp:{merchantId}:{idempotencyKey}` — cache seeded after DB response stored
+- Read: `{env}:payments-ledger:merchant:settings:{merchantId}` — feature flags
+- Write: `{env}:payments-ledger:proj:sub-status:{merchantId}:{subscriptionId}` — invalidate on create
 
 ### Events Emitted
 
@@ -105,9 +105,9 @@ This document describes every major **write path** in the system: the exact sequ
 
 ### Redis
 
-- Read: `{env}:firstclub:rl:payconfirm:{merchantId}:{customerId}` — rate limit
-- Read: `{env}:firstclub:gw:health:{GATEWAY_NAME}` — gateway health for routing (TTL 60 s; DB fallback)
-- Read: `{env}:firstclub:routing:{scope}:{methodType}:{currency}:{retryNumber}` — cached routing rules (TTL 300 s; DB fallback, populated on miss)
+- Read: `{env}:payments-ledger:rl:payconfirm:{merchantId}:{customerId}` — rate limit
+- Read: `{env}:payments-ledger:gw:health:{GATEWAY_NAME}` — gateway health for routing (TTL 60 s; DB fallback)
+- Read: `{env}:payments-ledger:routing:{scope}:{methodType}:{currency}:{retryNumber}` — cached routing rules (TTL 300 s; DB fallback, populated on miss)
 - Write: `payment_attempts.routing_snapshot_json` — `RoutingDecisionSnapshot` JSON persisted on the attempt row for audit
 
 ### Concurrency Guard
@@ -149,8 +149,8 @@ When an operator calls `POST /admin/gateway-routes`, `PUT /admin/gateway-routes/
 
 ### Redis (Future)
 
-- Read/Write: `{env}:firstclub:dedup:biz:PAYMENT_CAPTURE:{fingerprint}` — prevent double-capture
-- Write: `{env}:firstclub:proj:payment-summary:{merchantId}:{intentId}` — invalidate
+- Read/Write: `{env}:payments-ledger:dedup:biz:PAYMENT_CAPTURE:{fingerprint}` — prevent double-capture
+- Write: `{env}:payments-ledger:proj:payment-summary:{merchantId}:{intentId}` — invalidate
 
 ### Invariants Enforced
 
@@ -196,7 +196,7 @@ When an operator calls `POST /admin/gateway-routes`, `PUT /admin/gateway-routes/
 
 ### Redis (Future)
 
-- Write: `{env}:firstclub:lock:refund:{paymentId}` — short-lived processing lock (supplemental)
+- Write: `{env}:payments-ledger:lock:refund:{paymentId}` — short-lived processing lock (supplemental)
 
 ### Invariants Enforced
 
@@ -233,7 +233,7 @@ When an operator calls `POST /admin/gateway-routes`, `PUT /admin/gateway-routes/
 
 ### Redis (Future)
 
-- Write: `{env}:firstclub:lock:dispute:{paymentId}` — short-lived processing lock
+- Write: `{env}:payments-ledger:lock:dispute:{paymentId}` — short-lived processing lock
 
 ### Invariants Enforced
 
@@ -327,7 +327,7 @@ Rerun for the same date is idempotent: existing `OPEN` mismatches are preserved;
 | 1 | Domain event persisted (outbox → events module) |
 | 2 | `WebhookDeliveryServiceImpl` creates `WebhookDelivery` row per matching endpoint |
 | 3 | Delivery worker picks up `PENDING` delivery |
-| 4 | Check `{env}:firstclub:webhook:endpoint:{endpointId}:disabled` — skip if disabled |
+| 4 | Check `{env}:payments-ledger:webhook:endpoint:{endpointId}:disabled` — skip if disabled |
 | 5 | Build payload; sign with `HMAC-SHA256` using endpoint's signing secret |
 | 6 | POST to merchant's endpoint; record response code and body |
 | 7 | If `2xx` → `status=DELIVERED` |
@@ -336,7 +336,7 @@ Rerun for the same date is idempotent: existing `OPEN` mismatches are preserved;
 
 ### Concurrency Guard
 
-- `{env}:firstclub:webhook:lock:delivery:{deliveryId}` — Redis lock prevents two workers processing same delivery
+- `{env}:payments-ledger:webhook:lock:delivery:{deliveryId}` — Redis lock prevents two workers processing same delivery
 - DB unique constraint on `(delivery_id, attempt_number)` in delivery attempts table
 
 ### Retry Safety

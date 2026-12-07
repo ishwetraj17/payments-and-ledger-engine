@@ -41,7 +41,7 @@ server-side traces.
 The request filter pipeline binds the following keys to SLF4J MDC for the
 lifetime of each request.  Every log line emitted during request processing
 carries these keys automatically.  All key names are constants on
-`com.firstclub.platform.logging.StructuredLogFields`; use `MdcUtil` for
+`com.shwetraj.platform.logging.StructuredLogFields`; use `MdcUtil` for
 null-safe set/remove operations in service code.
 
 ### Request-tracing keys (set by dedicated web filters)

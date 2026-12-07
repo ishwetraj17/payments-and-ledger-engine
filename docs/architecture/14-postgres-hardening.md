@@ -2,7 +2,7 @@
 
 **Phase**: 22  
 **Migration**: `V67__db_hardening_indexes_partitioning_rls.sql`  
-**New packages**: `com.firstclub.platform.db`, `com.firstclub.platform.db.partitioning`, `com.firstclub.platform.db.rls`
+**New packages**: `com.shwetraj.platform.db`, `com.shwetraj.platform.db.partitioning`, `com.shwetraj.platform.db.rls`
 
 ---
 
@@ -198,10 +198,10 @@ assertThat(dbConstraintExplainer.isRlsEnabled("payment_intents_v2")).isTrue();
 
 | Component | Package | Responsibility |
 |---|---|---|
-| `PartitionManager` | `com.firstclub.platform.db.partitioning` | Creates monthly child partitions via PL/pgSQL function; records state in `partition_management_log` |
-| `RlsTenantContextConfigurer` | `com.firstclub.platform.db.rls` | `SET LOCAL app.current_merchant_id` for current transaction; clear context; read current context |
-| `DbConstraintExplainer` | `com.firstclub.platform.db` | `EXPLAIN` plan inspection; `pg_indexes` partial index listing; `pg_tables` RLS status; `pg_inherits` partition listing |
-| `DbMaintenanceService` | `com.firstclub.platform.db` | Scheduled (1st of month, 01:00) partition pre-creation; programmatic maintenance trigger |
+| `PartitionManager` | `com.shwetraj.platform.db.partitioning` | Creates monthly child partitions via PL/pgSQL function; records state in `partition_management_log` |
+| `RlsTenantContextConfigurer` | `com.shwetraj.platform.db.rls` | `SET LOCAL app.current_merchant_id` for current transaction; clear context; read current context |
+| `DbConstraintExplainer` | `com.shwetraj.platform.db` | `EXPLAIN` plan inspection; `pg_indexes` partial index listing; `pg_tables` RLS status; `pg_inherits` partition listing |
+| `DbMaintenanceService` | `com.shwetraj.platform.db` | Scheduled (1st of month, 01:00) partition pre-creation; programmatic maintenance trigger |
 
 ---
 

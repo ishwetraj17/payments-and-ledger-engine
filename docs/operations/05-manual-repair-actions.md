@@ -60,7 +60,7 @@ Content-Type: application/json
 
 {
   "reasonCode": "ADMIN_FORCE_CANCEL",
-  "cancelledBy": "operator@firstclub.com",
+  "cancelledBy": "operator@example.com",
   "memo": "Incident reference: INC-{id}"
 }
 ```
@@ -199,7 +199,7 @@ Content-Type: application/json
 {
   "originalEntryId": "uuid",
   "reason": "Incorrect account in original. Incident: INC-{id}",
-  "correctedBy": "engineer@firstclub.com"
+  "correctedBy": "engineer@example.com"
 }
 ```
 

@@ -1,4 +1,4 @@
-# FirstClub Payment Platform — Incident Response Playbook
+# Payments and Ledger Engine — Incident Response Playbook
 
 > **Last updated:** 2026-05-22  
 > **Severity definitions:** P0 = customer-impacting / financial risk; P1 = degraded experience; P2 = non-critical anomaly

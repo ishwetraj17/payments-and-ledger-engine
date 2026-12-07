@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# staging-smoke.sh — FirstClub Membership Platform staging smoke verification
+# staging-smoke.sh — Payments and Ledger Engine Membership Platform staging smoke verification
 # =============================================================================
 #
 # Validates all critical staging flows before release:
@@ -12,7 +12,7 @@
 #   6. Observability (health, readiness, prometheus, deep health, schedulers)
 #
 # Usage:
-#   export BASE_URL="https://staging.firstclub.example.com"
+#   export BASE_URL="https://staging.payments-ledger.example.com"
 #   export ADMIN_USER="admin"
 #   export ADMIN_PASS="<your-admin-password>"
 #   export WEBHOOK_SECRET="<your-WEBHOOK_SECRET>"

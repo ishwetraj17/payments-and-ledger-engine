@@ -1,6 +1,6 @@
 # Catalog & Pricing Domain
 
-> **Package root:** `com.firstclub.catalog`
+> **Package root:** `com.shwetraj.catalog`
 > **Base URL:** `/api/v2/merchants/{merchantId}/…`
 
 ---
@@ -179,4 +179,4 @@ Every query includes `merchantId` to prevent cross-merchant data leakage. All se
 
 ## Relationship to Legacy Plan Model
 
-The old `MembershipPlan` / `MembershipTier` model under `com.firstclub.membership` is intentionally preserved. It continues to power any existing subscriptions. The new catalog model runs alongside it and is the recommended path for all new integrations.
+The old `MembershipPlan` / `MembershipTier` model under `com.shwetraj.membership` is intentionally preserved. It continues to power any existing subscriptions. The new catalog model runs alongside it and is the recommended path for all new integrations.

@@ -62,15 +62,15 @@ When `replay_lag > app.datasource.replica.max-lag-seconds` (default 30s):
 **Operator actions:**
 ```bash
 # Check topology event log
-curl "https://api.firstclub.io/admin/topology/events" \
+curl "https://api.payments-ledger.io/admin/topology/events" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 
 # Acknowledge the event after investigating
-curl -X POST "https://api.firstclub.io/admin/topology/events/42/acknowledge" \
+curl -X POST "https://api.payments-ledger.io/admin/topology/events/42/acknowledge" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 
 # Check overall topology health
-curl "https://api.firstclub.io/admin/topology/health" \
+curl "https://api.payments-ledger.io/admin/topology/health" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
